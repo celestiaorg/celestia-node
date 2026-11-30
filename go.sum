@@ -216,8 +216,8 @@ github.com/celestiaorg/merkletree v0.0.0-20210714075610-a84dc3ddbbe4 h1:CJdIpo8n
 github.com/celestiaorg/merkletree v0.0.0-20210714075610-a84dc3ddbbe4/go.mod h1:fzuHnhzj1pUygGz+1ZkB3uQbEUL4htqCGJ4Qs2LwMZA=
 github.com/celestiaorg/nmt v0.24.5 h1:B98yOeR5OZc/aNXYcSBZHurI1/7UX3pL/L5eBev+fTw=
 github.com/celestiaorg/nmt v0.24.5/go.mod h1:z1xKcFCOPcBW5gi80fyXuILU1q1mtCOWZ8vnJ5QJsEw=
-github.com/celestiaorg/rsmt2d v0.15.3 h1:wKYU0W/Kc6ANshCfT7jHrs3X2ZjfM57m15Gd2xWOQPw=
-github.com/celestiaorg/rsmt2d v0.15.3/go.mod h1:y3JQWV1ROd1vSvX4EhbmNgFKTkxZSymByc4TEHJRads=
+github.com/celestiaorg/rsmt2d v0.15.5 h1:fYT2G8Nk/GN9ZrsZGSutQ4sfE/t76AZPq81SGpK7Kag=
+github.com/celestiaorg/rsmt2d v0.15.5/go.mod h1:ly7opf5YlSEBsIoB+mcdoNbwek8utH9VhJuey6yWS68=
 github.com/cenkalti/backoff v2.2.1+incompatible h1:tNowT99t7UNflLxfYYSlKYsBpXdEet03Pg2g16Swow4=
 github.com/cenkalti/backoff v2.2.1+incompatible/go.mod h1:90ReRw6GdpyfrHakVjL/QHaoyV4aDUVVkXQJJJ3NXXM=
 github.com/cenkalti/backoff/v4 v4.1.1/go.mod h1:scbssz8iZGpm3xbr14ovlUdkxfGXNInqkPWOWmG2CLw=
