@@ -213,10 +213,10 @@ github.com/celestiaorg/merkletree v0.0.0-20210714075610-a84dc3ddbbe4 h1:CJdIpo8n
 github.com/celestiaorg/merkletree v0.0.0-20210714075610-a84dc3ddbbe4/go.mod h1:fzuHnhzj1pUygGz+1ZkB3uQbEUL4htqCGJ4Qs2LwMZA=
 github.com/celestiaorg/nmt v0.24.5 h1:B98yOeR5OZc/aNXYcSBZHurI1/7UX3pL/L5eBev+fTw=
 github.com/celestiaorg/nmt v0.24.5/go.mod h1:z1xKcFCOPcBW5gi80fyXuILU1q1mtCOWZ8vnJ5QJsEw=
-github.com/celestiaorg/rsmt2d v0.15.3 h1:wKYU0W/Kc6ANshCfT7jHrs3X2ZjfM57m15Gd2xWOQPw=
-github.com/celestiaorg/rsmt2d v0.15.3/go.mod h1:y3JQWV1ROd1vSvX4EhbmNgFKTkxZSymByc4TEHJRads=
-github.com/celestiaorg/tastora v0.21.3 h1:LHgiI5HIbTBDW/Bmk2PAJbTyagLZCF2Meb3Yhvx5hlU=
-github.com/celestiaorg/tastora v0.21.3/go.mod h1:TywZa/DCU5r+nYzN0PMq3sRa7DyPOpHJA2thCaHZDIs=
+github.com/celestiaorg/rsmt2d v0.15.4 h1:EIhDNw/jHf6eLn9TVjtelutHCUnY+AH7LHVrXKId3PU=
+github.com/celestiaorg/rsmt2d v0.15.4/go.mod h1:FK/puoXD50hYr2iwy9lKXQo6s3OO1IJI3bk78sUeeVE=
+github.com/celestiaorg/tastora v0.21.4 h1:3bLe9lP0l9dsCc47so6g9pZIRZJYVRS7TH98kU+kHTs=
+github.com/celestiaorg/tastora v0.21.4/go.mod h1:TywZa/DCU5r+nYzN0PMq3sRa7DyPOpHJA2thCaHZDIs=
 github.com/cenkalti/backoff v2.2.1+incompatible h1:tNowT99t7UNflLxfYYSlKYsBpXdEet03Pg2g16Swow4=
 github.com/cenkalti/backoff v2.2.1+incompatible/go.mod h1:90ReRw6GdpyfrHakVjL/QHaoyV4aDUVVkXQJJJ3NXXM=
 github.com/cenkalti/backoff/v4 v4.1.1/go.mod h1:scbssz8iZGpm3xbr14ovlUdkxfGXNInqkPWOWmG2CLw=
@@ -1319,8 +1319,8 @@ golang.org/x/net v0.0.0-20210226172049-e18ecbb05110/go.mod h1:m0MpNAwzfU5UDzcl9v
 golang.org/x/net v0.0.0-20210405180319-a5a99cb37ef4/go.mod h1:p54w0d4576C0XHj96bSt6lcn1PtDYWL6XObtHCRCNQM=
 golang.org/x/net v0.0.0-20210805182204-aaa1db679c0d/go.mod h1:9nx3DQGgdP8bBQD5qxJ1jj9UTztislL4KSBs9R2vV5Y=
 golang.org/x/net v0.0.0-20220225172249-27dd8689420f/go.mod h1:CfG3xpIq0wQ8r1q4Su4UZFWDARRcnwPjda9FqA0JpMk=
-golang.org/x/net v0.62.0 h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY=
-golang.org/x/net v0.62.0/go.mod h1:WgDCOTH8iwtB66T4/GfI94AHo/hhdb7Hah9NDseQfiI=
+golang.org/x/net v0.63.0 h1:HCoTmNh9EpD1PpK8gBNFY4gcTY4N+KQEO8ylfIKqFJ0=
+golang.org/x/net v0.63.0/go.mod h1:15JLg3IX1bLjHK264EZQEbIpTiR/KVLuo9CTRWd0pig=
 golang.org/x/oauth2 v0.0.0-20180821212333-d2e6202438be/go.mod h1:N/0e6XlmueqKjAGxoOufVs8QHGRruUQn6yWY3a++T0U=
 golang.org/x/oauth2 v0.0.0-20190226205417-e64efc72b421/go.mod h1:gOpvHmFTYa4IltrdGE7lF6nIHvwfUNPOp7c8zoXwtLw=
 golang.org/x/oauth2 v0.0.0-20200107190931-bf48bf16ab8d/go.mod h1:gOpvHmFTYa4IltrdGE7lF6nIHvwfUNPOp7c8zoXwtLw=
