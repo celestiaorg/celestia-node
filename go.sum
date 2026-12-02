@@ -180,8 +180,8 @@ github.com/canonical/go-sp800.90a-drbg v0.0.0-20210314144037-6eeb1040d6c3/go.mod
 github.com/casbin/casbin/v2 v2.1.2/go.mod h1:YcPU1XXisHhLzuxH9coDNf2FbKpjGlbCg3n9yuLkIJQ=
 github.com/celestiaorg/boxo v0.29.0-fork-4 h1:A202u8w3Iqjw4ZlqSukfiMbefQEN+740GUj1Z3VI960=
 github.com/celestiaorg/boxo v0.29.0-fork-4/go.mod h1:rXql6ncaLZZfLqDG3Cuw9ZYQKd3rMU5bk1TGXF0+ZL0=
-github.com/celestiaorg/celestia-app/v11 v11.0.1-corto h1:5xwqMpuNF/2HJ3Ch3bCAX9DB78ANXv2nZBm0xu+9LGo=
-github.com/celestiaorg/celestia-app/v11 v11.0.1-corto/go.mod h1:x6ihCDZhXryvEC8rFUahqQFNkjT4DlPCxY+A8D0hIjo=
+github.com/celestiaorg/celestia-app/v11 v11.0.1-mocha h1:61W8VHHuQ6SilBfBToVo8dFz/xoOcUSa3L0jCuLzJzg=
+github.com/celestiaorg/celestia-app/v11 v11.0.1-mocha/go.mod h1:x6ihCDZhXryvEC8rFUahqQFNkjT4DlPCxY+A8D0hIjo=
 github.com/celestiaorg/celestia-core v0.42.11 h1:1hCFd3oFIX4dsCHDbu3wF1TO5psr5u5ncV60wz6OY/I=
 github.com/celestiaorg/celestia-core v0.42.11/go.mod h1:8OGqS+lU8gGAO+sSlsfLwIUWaDqtVveqtLxSZE/ok50=
 github.com/celestiaorg/cosmos-sdk v0.52.12 h1:muIDlBLLXeuKiIrGA/t+k9ZLpjjRVs460XRzwh1dgqU=
