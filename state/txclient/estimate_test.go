@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
-	"github.com/celestiaorg/celestia-app/v11/app/grpc/gasestimation"
-	"github.com/celestiaorg/celestia-app/v11/pkg/appconsts"
+	"github.com/celestiaorg/celestia-app/v12/app/grpc/gasestimation"
+	"github.com/celestiaorg/celestia-app/v12/pkg/appconsts"
 )
 
 const (
