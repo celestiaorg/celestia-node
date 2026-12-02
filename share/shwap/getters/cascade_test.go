@@ -3,11 +3,13 @@ package getters
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/celestiaorg/rsmt2d"
 
@@ -128,5 +130,21 @@ func TestCascade(t *testing.T) {
 		getters := []shwap.Getter{stuckGetter, successGetter}
 		_, err := cascadeGetters(ctx, getters, get)
 		assert.NoError(t, err)
+	})
+
+	// An invalid request fails the same way on every getter, so the cascade
+	// must return the error at once and not ask the next getter, which may
+	// wait on the network until the deadline.
+	t.Run("InvalidIDShortCircuits", func(t *testing.T) {
+		invalidGetter := mock.NewMockGetter(ctrl)
+		invalidGetter.EXPECT().GetEDS(gomock.Any(), gomock.Any()).
+			Return(nil, fmt.Errorf("getting range from accessor: %w", shwap.ErrRangeMultipleNamespaces)).Times(1)
+		neverCalled := mock.NewMockGetter(ctrl)
+		neverCalled.EXPECT().GetEDS(gomock.Any(), gomock.Any()).Times(0)
+
+		getters := []shwap.Getter{invalidGetter, neverCalled}
+		_, err := cascadeGetters(ctx, getters, get)
+		require.ErrorIs(t, err, shwap.ErrRangeMultipleNamespaces)
+		require.ErrorIs(t, err, shwap.ErrInvalidID)
 	})
 }
