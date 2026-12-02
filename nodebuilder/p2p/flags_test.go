@@ -1,6 +1,7 @@
 package p2p
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -45,6 +46,26 @@ func TestParseNetwork_parsesFromEnv(t *testing.T) {
 	net, err := ParseNetwork(cmd)
 	require.NoError(t, err)
 	assert.Equal(t, Network("testing"), net)
+}
+
+// Bootstrapper multiaddrs may contain ':' (e.g. IPv6) and must not be dropped.
+func TestParseNetwork_parsesIPv6BootstrappersFromEnv(t *testing.T) {
+	const (
+		netID = "custom-ipv6"
+		bs    = "/ip6/::1/tcp/2121/p2p/12D3KooWSqZaLcn5Guypo2mrHr297YPJnV8KMEMXNjs3qAS8msw8," +
+			"/ip4/127.0.0.1/tcp/2121/p2p/12D3KooWQpuTFELgsUypqp9N4a1rKBccmrmQVY8Em9yhqppTJcXf"
+	)
+	t.Cleanup(func() {
+		delete(bootstrapList, netID)
+		delete(genesisList, netID)
+	})
+	t.Setenv(EnvCustomNetwork, netID+":abcdef:"+bs)
+
+	net, err := ParseNetwork(createCmdWithNetworkFlag())
+	require.NoError(t, err)
+	assert.Equal(t, Network(netID), net)
+	assert.Equal(t, "ABCDEF", genesisList[net])
+	assert.Equal(t, strings.Split(bs, ","), bootstrapList[net])
 }
 
 func TestParsedNetwork_invalidNetwork(t *testing.T) {
