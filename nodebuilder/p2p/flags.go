@@ -98,7 +98,9 @@ func parseNetworkFromEnv() (Network, error) {
 			"freshly created and initialized.\n**DO NOT** run a custom network over an already-existing node " +
 			"store!\n\n")
 		// ensure at least custom network is set
-		params := strings.Split(custom, ":")
+		// split into at most 3 parts: bootstrapper multiaddrs (e.g. /ip6/...)
+		// may themselves contain ':'
+		params := strings.SplitN(custom, ":", 3)
 		netID := strings.TrimSpace(params[0])
 		if netID == "" {
 			return "", fmt.Errorf("params: must provide at least <network_ID> to use a custom network")
