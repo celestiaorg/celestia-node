@@ -96,7 +96,7 @@ func (s *FibreE2ESuite) SetupSuite() {
 	serverCfg.AppGRPCAddress = grpcAddr
 	serverCfg.ServerListenAddress = "127.0.0.1:0"
 	serverCfg.SignerFn = func(string) (core.PrivValidator, error) { return filePV, nil }
-	serverCfg.StoreFn = func(sc appfibre.StoreConfig) (*appfibre.Store, error) {
+	serverCfg.StoreFn = func(_ context.Context, sc appfibre.StoreConfig) (*appfibre.Store, error) {
 		return appfibre.NewMemoryStore(sc), nil
 	}
 	s.server, err = appfibre.NewServer(serverCfg)

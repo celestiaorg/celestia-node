@@ -90,6 +90,7 @@ func TestService_getAll_PreservesNamespaceOrder(t *testing.T) {
 	require.NoError(t, err)
 	shares, err := BlobsToShares(blobs...)
 	require.NoError(t, err)
+	shares = append(shares, libshare.TailPaddingShares(16-len(shares))...)
 	service := createService(ctx, t, shares)
 
 	ns0, ns1, ns2 := blobs[0].Namespace(), blobs[1].Namespace(), blobs[2].Namespace()
