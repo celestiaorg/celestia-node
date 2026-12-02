@@ -1,6 +1,7 @@
 package p2p
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -55,9 +56,14 @@ func TestParseNetwork_parsesIPv6BootstrappersFromEnv(t *testing.T) {
 		bs    = "/ip6/::1/tcp/2121/p2p/12D3KooWSqZaLcn5Guypo2mrHr297YPJnV8KMEMXNjs3qAS8msw8," +
 			"/ip4/127.0.0.1/tcp/2121/p2p/12D3KooWQpuTFELgsUypqp9N4a1rKBccmrmQVY8Em9yhqppTJcXf"
 	)
+	// ParseNetwork registers the custom network globally; undo that afterwards.
+	orderedBefore := slices.Clone(orderedNetworks)
 	t.Cleanup(func() {
+		delete(networksList, netID)
+		delete(networkAliases, netID)
 		delete(bootstrapList, netID)
 		delete(genesisList, netID)
+		orderedNetworks = orderedBefore
 	})
 	t.Setenv(EnvCustomNetwork, netID+":abcdef:"+bs)
 
