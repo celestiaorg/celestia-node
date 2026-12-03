@@ -2,6 +2,9 @@ package nodebuilder
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/BurntSushi/toml"
@@ -32,6 +35,87 @@ func TestConfigWriteRead(t *testing.T) {
 			assert.EqualExportedValues(t, in, &out)
 		})
 	}
+}
+
+func TestSaveConfig(t *testing.T) {
+	for _, tp := range []node.Type{node.Light, node.Bridge} {
+		t.Run(tp.String(), func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.toml")
+			cfg := DefaultConfig(tp)
+			require.NoError(t, SaveConfig(path, cfg))
+			loaded, err := LoadConfig(path)
+			require.NoError(t, err)
+			assert.EqualExportedValues(t, cfg, loaded)
+
+			cfg.State.DefaultKeyName = "updated-key"
+			require.NoError(t, SaveConfig(path, cfg))
+			loaded, err = LoadConfig(path)
+			require.NoError(t, err)
+			assert.EqualExportedValues(t, cfg, loaded)
+
+			entries, err := os.ReadDir(dir)
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+			assert.Equal(t, "config.toml", entries[0].Name())
+		})
+	}
+}
+
+func TestSaveConfigPreservesMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits are not supported on Windows")
+	}
+	for _, mode := range []os.FileMode{0o600, 0o640} {
+		t.Run(mode.String(), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			cfg := DefaultConfig(node.Light)
+			require.NoError(t, SaveConfig(path, cfg))
+			require.NoError(t, os.Chmod(path, mode))
+			require.NoError(t, SaveConfig(path, cfg))
+			info, err := os.Stat(path)
+			require.NoError(t, err)
+			assert.Equal(t, mode, info.Mode().Perm())
+		})
+	}
+}
+
+func TestSaveConfigSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Creating symlinks may require extra privileges on Windows")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.toml")
+	path := filepath.Join(dir, "config.toml")
+	cfg := DefaultConfig(node.Light)
+	require.NoError(t, SaveConfig(target, cfg))
+	require.NoError(t, os.Symlink("target.toml", path))
+	cfg.State.DefaultKeyName = "updated-through-link"
+	require.NoError(t, SaveConfig(path, cfg))
+	link, err := os.Readlink(path)
+	require.NoError(t, err)
+	assert.Equal(t, "target.toml", link)
+	loaded, err := LoadConfig(target)
+	require.NoError(t, err)
+	assert.EqualExportedValues(t, cfg, loaded)
+}
+
+func TestUpdateConfigPreservesMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits are not supported on Windows")
+	}
+	dir := t.TempDir()
+	path := configPath(dir)
+	require.NoError(t, os.WriteFile(path, []byte(outdatedConfig), 0o600))
+	require.NoError(t, os.Chmod(path, 0o600))
+	require.NoError(t, UpdateConfig(node.Light, dir))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	loaded, err := LoadConfig(path)
+	require.NoError(t, err)
+	assert.Equal(t, "thisshouldnthavechanged", loaded.State.DefaultKeyName)
+	assert.Equal(t, "7979", loaded.RPC.Port)
 }
 
 // TestUpdateConfig tests that updating an outdated config

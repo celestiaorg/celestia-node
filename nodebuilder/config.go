@@ -53,15 +53,11 @@ func DefaultConfig(tp node.Type) *Config {
 	return cfg
 }
 
-// SaveConfig saves Config 'cfg' under the given 'path'.
+// SaveConfig saves Config 'cfg' under the given 'path' by replacing it only after
+// the new configuration has been written successfully. Existing permissions are
+// preserved; new files are created with mode 0o600.
 func SaveConfig(path string, cfg *Config) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	return cfg.Encode(f)
+	return saveConfig(path, cfg.Encode)
 }
 
 // LoadConfig loads Config from the given 'path'.
@@ -134,10 +130,6 @@ func UpdateConfig(tp node.Type, path string) (err error) {
 	}
 
 	// save the updated config
-	err = removeConfig(cfgPath)
-	if err != nil {
-		return err
-	}
 	return SaveConfig(cfgPath, cfg)
 }
 
