@@ -17,10 +17,10 @@ import (
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 
-	"github.com/celestiaorg/celestia-app/v11/fibre/state"
-	"github.com/celestiaorg/celestia-app/v11/fibre/validator"
-	"github.com/celestiaorg/celestia-app/v11/pkg/appconsts"
-	valaddr "github.com/celestiaorg/celestia-app/v11/x/valaddr/types"
+	"github.com/celestiaorg/celestia-app/v12/fibre/state"
+	"github.com/celestiaorg/celestia-app/v12/fibre/validator"
+	"github.com/celestiaorg/celestia-app/v12/pkg/appconsts"
+	valaddr "github.com/celestiaorg/celestia-app/v12/x/valaddr/types"
 	libhead "github.com/celestiaorg/go-header"
 
 	"github.com/celestiaorg/celestia-node/header"
@@ -94,7 +94,7 @@ func NewClient(
 		lastRefresh:  make(map[string]time.Time),
 		// registry state cannot change faster than one block, so re-querying
 		// more often than the expected block time is pointless.
-		refreshInterval: appconsts.DelayedPrecommitTimeout + appconsts.TimeoutCommit,
+		refreshInterval: appconsts.GetConsensusTimeouts(appconsts.Version).BlockInterval(),
 		queryTimeout:    defaultQueryTimeout,
 	}
 }

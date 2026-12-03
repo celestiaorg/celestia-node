@@ -17,8 +17,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	appstate "github.com/celestiaorg/celestia-app/v11/fibre/state"
-	"github.com/celestiaorg/celestia-app/v11/fibre/validator"
+	appstate "github.com/celestiaorg/celestia-app/v12/fibre/state"
+	"github.com/celestiaorg/celestia-app/v12/fibre/validator"
 
 	"github.com/celestiaorg/celestia-node/header/headertest"
 	"github.com/celestiaorg/celestia-node/nodebuilder/p2p"

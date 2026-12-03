@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/celestiaorg/celestia-app/v11/pkg/appconsts"
-	"github.com/celestiaorg/celestia-app/v11/test/util/genesis"
-	"github.com/celestiaorg/celestia-app/v11/test/util/testnode"
+	"github.com/celestiaorg/celestia-app/v12/pkg/appconsts"
+	"github.com/celestiaorg/celestia-app/v12/test/util/genesis"
+	"github.com/celestiaorg/celestia-app/v12/test/util/testnode"
 	libhead "github.com/celestiaorg/go-header"
 
 	"github.com/celestiaorg/celestia-node/core"
@@ -127,7 +127,7 @@ func (s *IntegrationTestSuite) TestGenerateJSONBlock() {
 	require.NoError(s.network.WaitForNextBlock())
 
 	// download the block that the tx was in
-	res, err := testnode.QueryWithoutProof(s.network.Context.Context, resp.TxHash)
+	res, err := testnode.QueryTx(s.network.Context.Context, resp.TxHash, false)
 	require.NoError(err)
 
 	block, err := s.network.Client.Block(s.network.GoContext(), &res.Height)

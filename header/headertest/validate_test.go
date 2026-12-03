@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/celestiaorg/celestia-app/v11/pkg/da"
+	"github.com/celestiaorg/celestia-app/v12/pkg/da"
 
 	"github.com/celestiaorg/celestia-node/header"
 )
@@ -66,7 +66,11 @@ func TestValidate(t *testing.T) {
 		},
 		{
 			extendedHeader: getExtendedHeader(t, 12),
-			wantErr: "has version 12, this node supports up to version 11. " +
+			wantErr:        "",
+		},
+		{
+			extendedHeader: getExtendedHeader(t, 13),
+			wantErr: "has version 13, this node supports up to version 12. " +
 				"Please upgrade to support new version. Note, 0 is not a valid version",
 		},
 	}
