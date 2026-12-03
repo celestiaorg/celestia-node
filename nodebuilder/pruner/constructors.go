@@ -21,9 +21,10 @@ func newPrunerService(
 	getter libhead.Store[*header.ExtendedHeader],
 	_ *syncerAnchor,
 	ds datastore.Batching,
+	network p2p.Network,
 	opts []pruner.Option,
 ) (*pruner.Service, error) {
-	serv, err := pruner.NewService(p, window.Duration(), getter, ds, p2p.BlockTime, opts...)
+	serv, err := pruner.NewService(p, window.Duration(), getter, ds, p2p.BlockTimeFor(network), opts...)
 	if err != nil {
 		return nil, err
 	}
