@@ -2,7 +2,6 @@ package header
 
 import (
 	"context"
-	"time"
 
 	"github.com/ipfs/go-datastore"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -19,11 +18,6 @@ import (
 	"github.com/celestiaorg/celestia-node/nodebuilder/node"
 	modp2p "github.com/celestiaorg/celestia-node/nodebuilder/p2p"
 )
-
-// maxBlockTime is the upper bound of expected block production time.
-// Used for syncer tail height estimation to ensure the tail stays within the pruning
-// window despite block time variance (real block times on mocha avg ~3s).
-const maxBlockTime = 4 * time.Second
 
 // newP2PExchange constructs a new Exchange for headers.
 func newP2PExchange[H libhead.Header[H]](
@@ -100,10 +94,11 @@ func newSyncer[H libhead.Header[H]](
 		panic("invalid node type")
 	}
 
+	blockTime := modp2p.BlockTimeFor(net)
 	opts := []sync.Option{
 		sync.WithParams(cfg.Syncer),
-		sync.WithBlockTime(maxBlockTime),
-		sync.WithRecencyThreshold(maxBlockTime * 3),
+		sync.WithBlockTime(blockTime),
+		sync.WithRecencyThreshold(blockTime * 3),
 		sync.WithTrustingPeriod(trustingPeriod),
 	}
 	if MetricsEnabled {

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/peer"
+
+	"github.com/celestiaorg/celestia-app/v12/pkg/appconsts"
 )
 
 // NOTE: Every time we add a new long-running network, it has to be added here.
@@ -21,10 +23,30 @@ const (
 	Mainnet Network = "celestia"
 	// Corto testnet.
 	Corto Network = "corto-1"
-	// BlockTime is a network block time.
-	// TODO @renaynay @Wondertan (#790)
+	// BlockTime is an upper bound of the block time across all networks.
+	// Use it only to size timeouts. Use BlockTimeFor to convert time to heights.
 	BlockTime = 3 * time.Second
 )
+
+// blockTimeList is the expected block interval per network: the consensus
+// timeout floor of the app version the network runs. Real blocks are never
+// faster than this, so time-to-height estimates derived from it err old, which
+// the header syncer corrects. Move a network to the next app version here when
+// it upgrades.
+var blockTimeList = map[Network]time.Duration{
+	Mainnet: appconsts.GetConsensusTimeouts(11).BlockInterval(),
+	Mocha:   appconsts.GetConsensusTimeouts(11).BlockInterval(),
+	Corto:   appconsts.GetConsensusTimeouts(12).BlockInterval(),
+}
+
+// BlockTimeFor reports the expected block interval for a given network.
+// Private and custom networks run the app version this binary is built against.
+func BlockTimeFor(net Network) time.Duration {
+	if bt, ok := blockTimeList[net]; ok {
+		return bt
+	}
+	return appconsts.GetConsensusTimeouts(appconsts.Version).BlockInterval()
+}
 
 // Network is a type definition for DA network run by Celestia Node.
 type Network string

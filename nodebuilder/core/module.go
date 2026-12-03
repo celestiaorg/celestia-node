@@ -63,12 +63,13 @@ func ConstructModule(tp node.Type, cfg *Config, options ...fx.Option) fx.Option 
 				coreEx *core.Exchange,
 				p2pEx *headp2p.Exchange[*header.ExtendedHeader],
 				window modshare.Window,
+				network p2p.Network,
 			) (*core.RoutingExchange, error) {
 				return core.NewRoutingExchange(
 					coreEx,
 					p2pEx,
 					window.Duration(),
-					p2p.BlockTime,
+					p2p.BlockTimeFor(network),
 				)
 			},
 				new(libhead.Exchange[*header.ExtendedHeader])),
