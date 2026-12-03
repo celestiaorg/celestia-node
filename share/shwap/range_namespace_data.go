@@ -129,7 +129,9 @@ func RangeNamespaceDataFromShares(
 		}
 		for col, shr := range extendedRowShares[row] {
 			if !namespace.Equals(shr.Namespace()) {
-				return RangeNamespaceData{}, fmt.Errorf("mismatched namespace for share at: row %d, col: %d", row, col)
+				return RangeNamespaceData{}, fmt.Errorf(
+					"%w: mismatched namespace for share at: row %d, col: %d", ErrRangeMultipleNamespaces, row, col,
+				)
 			}
 		}
 	}
@@ -482,7 +484,7 @@ func ParseNamespace(rawShares [][]libshare.Share, startShare, endShare int) (lib
 			ns := sh.Namespace()
 			if !bytes.Equal(startShareNs.Bytes(), ns.Bytes()) {
 				return libshare.Namespace{}, fmt.Errorf(
-					"shares range contain different namespaces at index [%d:%d] %v ", i, j, ns,
+					"%w: shares range contain different namespaces at index [%d:%d] %v ", ErrRangeMultipleNamespaces, i, j, ns,
 				)
 			}
 		}
