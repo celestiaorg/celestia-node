@@ -208,8 +208,8 @@ github.com/celestiaorg/go-square/v2 v2.3.3 h1:vhu6Lt39km19Q/Jk4nS3r2cuWJq6jFg+/1
 github.com/celestiaorg/go-square/v2 v2.3.3/go.mod h1:vY5RRv+qRmEVjPF6dAdr0dyLwKmTTDHHffENPQw8pUA=
 github.com/celestiaorg/go-square/v3 v3.0.2 h1:eSQOgNII8inK9IhiBZ+6GADQeWbRq4HYY72BOgcduA4=
 github.com/celestiaorg/go-square/v3 v3.0.2/go.mod h1:oFReMLsSDMRs82ICFEeFQFCqNvwdsbIM1BzCcb0f7dM=
-github.com/celestiaorg/go-square/v4 v4.3.1 h1:4Oazjqn7kuLrUNh/h5nVvdnXBmQnAm/oEe0pFzHYqZQ=
-github.com/celestiaorg/go-square/v4 v4.3.1/go.mod h1:g/ygGP7g5DCNMEMPykXSAVMQEdZ9lL0R417o8Whh3e0=
+github.com/celestiaorg/go-square/v4 v4.3.2 h1:qKWWUxvTkSYQJAztz2ngMUq/0UgxCUPBNp4ZmIYqvDg=
+github.com/celestiaorg/go-square/v4 v4.3.2/go.mod h1:dDGhn7MtKnfJApAqaUsANJtSsEZNmMkyRSOIY3LI5mQ=
 github.com/celestiaorg/hyperlane-cosmos v1.3.3 h1:een4j9mMYv8qkQIt3yvSpbaqPm5jJ4HV+CdicDcxRZ4=
 github.com/celestiaorg/hyperlane-cosmos v1.3.3/go.mod h1:NP59yKAk2qFaT7+FSCh7kkoKKLlTxXNdIlxMstAJ5no=
 github.com/celestiaorg/ibc-go/v8 v8.7.2 h1:AWae851fdX7pJWlGnUBKlKJzpr4c2t5m4TLs6vDfmAY=

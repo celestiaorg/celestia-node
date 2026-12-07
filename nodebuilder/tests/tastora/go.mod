@@ -6,8 +6,8 @@ require (
 	cosmossdk.io/math v1.5.3
 	github.com/celestiaorg/celestia-app/v11 v11.0.1-mocha
 	github.com/celestiaorg/celestia-node v0.23.3
-	github.com/celestiaorg/go-square/v4 v4.3.1
-	github.com/celestiaorg/tastora v0.21.3
+	github.com/celestiaorg/go-square/v4 v4.3.2
+	github.com/celestiaorg/tastora v0.21.4
 	github.com/cometbft/cometbft v1.0.1
 	github.com/containerd/errdefs v1.0.0
 	github.com/cosmos/cosmos-sdk v0.50.13
