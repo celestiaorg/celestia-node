@@ -44,6 +44,10 @@
 //
 //	err := peerManager.Start(ctx)
 //
+// Note that the peer manager only registers its validator on the provided shrexsub instance.
+// It does not manage the shrexsub lifecycle, so the shrexsub instance must be started and
+// stopped separately by the caller.
+//
 // The peer manager can be stopped at any time to stop all peer discovery and validation routines:
 //
 //	err := peerManager.Stop(ctx)
