@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing celestia-node release tag to build and publish
+        description: Existing celestia-node release tag that contains docker/devnet
         required: true
         type: string
 
@@ -42,19 +42,12 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     env:
-      # Switch to main after the app branch merges.
-      APP_REF: nikolai/devnet-images
-      DEVNET_VERSION: local
+      APP_VERSION: v12.0.0-corto
       DEVNET_LOG_DIR: /tmp/devnet-logs
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          repository: celestiaorg/celestia-app
-          ref: ${{ env.APP_REF }}
-          path: celestia-app
       - name: Resolve release tag
         id: version
         env:
@@ -70,19 +63,20 @@ jobs:
             [[ "$tag" == v* && "$tag" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]
             git fetch origin "refs/tags/$tag:refs/tags/$tag"
             [[ "$(git rev-parse HEAD)" == "$(git rev-parse "$tag^{commit}")" ]]
+            [[ -f docker/devnet/Dockerfile ]] || {
+              echo "::error::$tag predates docker/devnet and cannot be packaged"
+              exit 1
+            }
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "VERSION=${tag:-dev}" >> "$GITHUB_ENV"
           echo "COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: Check scripts, Dockerfile, and app Compose files
+      - name: Check scripts, Dockerfile, and Compose file
         run: |
           shellcheck docker/devnet/*.sh
           docker run --rm -i hadolint/hadolint:v2.15.0 \
             < docker/devnet/Dockerfile
-          docker compose \
-            -f celestia-app/docker/devnet/compose.yaml \
-            -f celestia-app/docker/devnet/compose.build.yaml \
-            config --quiet
+          docker compose -f docker/devnet/compose.smoke.yaml config --quiet
       - name: Build bridge image
         env:
           ARCH: ${{ matrix.arch }}
@@ -92,17 +86,10 @@ jobs:
             --build-arg COMMIT="$COMMIT" \
             -f docker/devnet/Dockerfile \
             -t ghcr.io/celestiaorg/celestia-devnet-bridge:local .
-      - name: Build app validator image
-        working-directory: celestia-app
-        env:
-          VERSION: local
-        run: |
-          COMMIT="$(git rev-parse HEAD)"
-          export COMMIT
-          docker compose \
-            -f docker/devnet/compose.yaml \
-            -f docker/devnet/compose.build.yaml \
-            build validator
+      - name: Pull app validator image
+        run: >-
+          docker pull
+          "ghcr.io/celestiaorg/celestia-devnet-validator:$APP_VERSION"
       - name: Match disposable devnet credentials
         run: |
           set -euo pipefail
@@ -110,7 +97,7 @@ jobs:
           bridge_container=
           validator_container=
           bridge_image=ghcr.io/celestiaorg/celestia-devnet-bridge:local
-          validator_image=ghcr.io/celestiaorg/celestia-devnet-validator:local
+          validator_image="ghcr.io/celestiaorg/celestia-devnet-validator:$APP_VERSION"
           cleanup() {
             if [[ -n "$bridge_container" ]]; then
               docker rm -f "$bridge_container" >/dev/null 2>&1 || true
@@ -132,12 +119,8 @@ jobs:
             "$temp_dir/bridge"/*.addr "$temp_dir/bridge"/*.valaddr; do
             cmp "$file" "$temp_dir/validator/$(basename "$file")"
           done
-          docker cp "$temp_dir/bridge/." "$validator_container:/credentials/"
-          docker commit "$validator_container" "$validator_image" >/dev/null
-          docker rm "$validator_container" >/dev/null
-          validator_container=
       - name: Test bridge against app devnet
-        run: bash celestia-app/docker/devnet/smoke.sh
+        run: bash docker/devnet/smoke.sh
       - name: Preserve smoke logs
         if: always()
         # v7.0.1

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM docker.io/golang:1.26.8-alpine3.23 AS build
+FROM docker.io/golang:1.27.4-alpine3.23 AS build
 
 ARG VERSION=dev
 ARG COMMIT=unknown
@@ -16,7 +16,7 @@ RUN mkdir -p build && \
       -o build/celestia ./cmd/celestia && \
     go build -o cel-key ./cmd/cel-key
 
-FROM docker.io/alpine:3.24.2 AS runtime
+FROM docker.io/alpine:3.24.4 AS runtime
 
 ARG VERSION=dev
 ARG COMMIT=unknown
