@@ -99,8 +99,11 @@ jobs:
       github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
+    # Every action in this job is pinned to a commit SHA: the job holds the
+    # release GPG key and contents: write, so a repointed mutable tag would run
+    # third-party code alongside the signing key.
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - run: git fetch --force --tags
 
@@ -122,13 +125,13 @@ jobs:
           RUN_ON_TAG: ${{ inputs.run-on-tag }}
         run: git checkout "$RUN_ON_TAG"
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ needs.setup.outputs.go-version }}
 
       - name: Import GPG key
         id: import_gpg
-        uses: crazy-max/ghaction-import-gpg@v7
+        uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
         with:
           gpg_private_key: ${{ secrets.GPG_SIGNING_KEY }}
           passphrase: ${{ secrets.GPG_PASSPHRASE }}
