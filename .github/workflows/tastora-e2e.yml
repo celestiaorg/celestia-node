@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build node image from source
         run: docker build -t ghcr.io/celestiaorg/celestia-node:${NODE_TAG} .
@@ -44,7 +44,7 @@ jobs:
       - name: Export image
         run: docker save ghcr.io/celestiaorg/celestia-node:${NODE_TAG} | gzip > /tmp/node-image.tar.gz
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: tastora-node-image
           path: /tmp/node-image.tar.gz
@@ -76,9 +76,9 @@ jobs:
           - TestRestartTestSuite
           - TestShareTestSuite
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -94,7 +94,7 @@ jobs:
           done
           exit 1
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tastora-node-image
           path: /tmp
