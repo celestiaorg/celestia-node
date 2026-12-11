@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	p2pforge "github.com/ipshipyard/p2p-forge/client"
 	"github.com/libp2p/go-libp2p"
 	p2pconfig "github.com/libp2p/go-libp2p/config"
 	"github.com/libp2p/go-libp2p/core/connmgr"
@@ -20,6 +21,7 @@ import (
 	quic "github.com/libp2p/go-libp2p/p2p/transport/quic"
 	"github.com/libp2p/go-libp2p/p2p/transport/tcp"
 	libp2pwebrtc "github.com/libp2p/go-libp2p/p2p/transport/webrtc"
+	ws "github.com/libp2p/go-libp2p/p2p/transport/websocket"
 	webtransport "github.com/libp2p/go-libp2p/p2p/transport/webtransport"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/fx"
@@ -80,9 +82,26 @@ func newHost(params hostParams) (HostBase, error) {
 		params.Cfg.Upgrade()
 	}
 
+	addrF := params.AddrF
+	wsOpt := wsTransport(tlsCfg)
+	var extra []libp2p.Option
+	var certMgr *p2pforge.P2PForgeCertMgr
+	if autoTLSEnabled(params.Tp, params.StorePath, isEnabled) {
+		certMgr, err = newAutoTLSCertMgr(params.StorePath, ua.String())
+		if err != nil {
+			return nil, err
+		}
+		params.Cfg.ListenAddresses = append(params.Cfg.ListenAddresses, forgeListenAddrs(params.Cfg.ListenAddresses)...)
+		addrF = chainAddrsFactory(params.AddrF, certMgr.AddressFactory())
+		wsOpt = libp2p.Transport(ws.New, ws.WithTLSConfig(certMgr.TLSConfig()))
+		// TCP and Secure WebSockets share the TCP port: no new port to open.
+		extra = append(extra, libp2p.ShareTCPListener())
+		log.Info("AutoTLS enabled: serving Secure WebSockets on the TCP port once a libp2p.direct certificate is issued")
+	}
+
 	opts := []libp2p.Option{
 		libp2p.NoListenAddrs, // do not listen automatically
-		libp2p.AddrsFactory(params.AddrF),
+		libp2p.AddrsFactory(addrF),
 		libp2p.Identity(params.Key),
 		libp2p.Peerstore(params.PStore),
 		libp2p.ConnectionManager(params.ConnMngr),
@@ -97,13 +116,14 @@ func newHost(params hostParams) (HostBase, error) {
 			libp2p.Transport(quic.NewTransport),
 			libp2p.Transport(webtransport.New),
 			libp2p.Transport(libp2pwebrtc.New),
-			wsTransport(tlsCfg),
+			wsOpt,
 		),
 		// to clearly define what defaults we rely upon
 		libp2p.DefaultSecurity,
 		libp2p.DefaultMuxers,
 	}
 
+	opts = append(opts, extra...)
 	opts = append(opts, libp2pMetricsOpt(params.Registerer))
 
 	// All node types except light (bridge, full) will enable NATService
@@ -114,6 +134,17 @@ func newHost(params hostParams) (HostBase, error) {
 	h, err := libp2p.NewWithoutDefaults(opts...)
 	if err != nil {
 		return nil, err
+	}
+
+	if certMgr != nil {
+		certMgr.ProvideHost(h)
+		params.Lc.Append(fx.Hook{
+			OnStart: func(context.Context) error { return certMgr.Start() },
+			OnStop: func(context.Context) error {
+				certMgr.Stop()
+				return nil
+			},
+		})
 	}
 
 	params.Lc.Append(fx.Hook{OnStop: func(context.Context) error {
@@ -140,6 +171,7 @@ type hostParams struct {
 	Bandwidth       *metrics.BandwidthCounter
 	ResourceManager network.ResourceManager
 	Registerer      prometheus.Registerer `optional:"true"`
+	StorePath       node.StorePath        `optional:"true"`
 
 	Tp node.Type
 }
