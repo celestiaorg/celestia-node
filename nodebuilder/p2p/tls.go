@@ -2,8 +2,10 @@ package p2p
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/libp2p/go-libp2p"
 	ws "github.com/libp2p/go-libp2p/p2p/transport/websocket"
@@ -19,6 +21,7 @@ const (
 var tlsPath = "CELESTIA_TLS_PATH"
 
 // tlsEnabled checks whether `tlsPath` is not empty and creates a certificate.
+// An expired certificate counts as not set.
 // it returns the cfg itself, the bool flag that specifies whether the config was created
 // and an error.
 func tlsEnabled() (*tls.Config, bool, error) {
@@ -38,6 +41,18 @@ func tlsEnabled() (*tls.Config, bool, error) {
 	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
 	if err != nil {
 		return nil, false, err
+	}
+
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return nil, false, err
+	}
+	if time.Now().After(leaf.NotAfter) {
+		// No client accepts an expired certificate. Ignore it, so that a
+		// bridge node falls back to AutoTLS.
+		log.Warnw("ignoring expired TLS certificate; renew it or unset "+tlsPath,
+			"path", certPath, "expired", leaf.NotAfter)
+		return nil, false, nil
 	}
 
 	return &tls.Config{
