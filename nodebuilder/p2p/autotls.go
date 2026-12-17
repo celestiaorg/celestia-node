@@ -1,15 +1,24 @@
 package p2p
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/caddyserver/certmagic"
 	p2pforge "github.com/ipshipyard/p2p-forge/client"
 	p2pconfig "github.com/libp2p/go-libp2p/config"
+	"github.com/libp2p/go-libp2p/core/peer"
 	ma "github.com/multiformats/go-multiaddr"
+	"github.com/multiformats/go-multibase"
 
 	"github.com/celestiaorg/celestia-node/nodebuilder/node"
 )
@@ -21,7 +30,11 @@ import (
 // removes the need to publish rotating WebTransport certhashes in _dnsaddr
 // records by hand.
 const (
-	// autoTLSDisableEnv turns AutoTLS off when set to a true value.
+	// autoTLSEnableEnv turns AutoTLS on for a bridge node that is not a
+	// bootstrapper, when set to a true value.
+	autoTLSEnableEnv = "CELESTIA_ENABLE_AUTOTLS"
+	// autoTLSDisableEnv turns AutoTLS off when set to a true value. It wins
+	// over every other setting.
 	autoTLSDisableEnv = "CELESTIA_DISABLE_AUTOTLS"
 	// autoTLSCertDir holds the certificate and ACME account inside the node store,
 	// so restarts reuse the certificate instead of ordering a new one.
@@ -29,19 +42,26 @@ const (
 )
 
 // autoTLSEnabled reports whether the node should obtain and serve an AutoTLS
-// certificate. Only bridge nodes run it: they are the publicly reachable
-// nodes browsers bootstrap from. It needs a persistent store and stays off
-// when the operator supplies their own certificate via CELESTIA_TLS_PATH.
+// certificate. It runs on bridge nodes only, and by default only on
+// bootstrappers (CELESTIA_BOOTSTRAPPER=true): they are the nodes browsers
+// bootstrap from. Other bridges opt in with CELESTIA_ENABLE_AUTOTLS=true, so
+// they make no calls to the registration service unless the operator asks.
+// It needs a persistent store and stays off when the operator supplies a
+// valid certificate via CELESTIA_TLS_PATH.
 func autoTLSEnabled(tp node.Type, storePath node.StorePath, customTLS bool) bool {
 	if tp != node.Bridge || storePath == "" || customTLS {
 		return false
 	}
-	if v := os.Getenv(autoTLSDisableEnv); v != "" {
-		if disabled, err := strconv.ParseBool(v); err == nil && disabled {
-			return false
-		}
+	if envTrue(autoTLSDisableEnv) {
+		return false
 	}
-	return true
+	return isBootstrapper() || envTrue(autoTLSEnableEnv)
+}
+
+// envTrue reports whether the environment variable holds a true value.
+func envTrue(key string) bool {
+	v, err := strconv.ParseBool(os.Getenv(key))
+	return err == nil && v
 }
 
 // forgeListenAddrs returns a Secure WebSocket listen address for each plain TCP
@@ -96,3 +116,75 @@ func chainAddrsFactory(node, forge p2pconfig.AddrsFactory) p2pconfig.AddrsFactor
 		return forge(node(addrs))
 	}
 }
+
+// dropExpiredForgeAddrs removes forge addresses once the forge certificate has
+// expired or cannot be found. p2p-forge keeps announcing them after a failed
+// renewal lets the certificate expire, but no browser accepts it then.
+// The expiry is looked up only when a forge address is present.
+func dropExpiredForgeAddrs(
+	f p2pconfig.AddrsFactory,
+	expiry func() (time.Time, bool),
+	now func() time.Time,
+) p2pconfig.AddrsFactory {
+	var warned atomic.Bool
+	return func(addrs []ma.Multiaddr) []ma.Multiaddr {
+		out := f(addrs)
+		if !slices.ContainsFunc(out, isForgeAddr) {
+			return out
+		}
+		if exp, ok := expiry(); ok && now().Before(exp) {
+			warned.Store(false)
+			return out
+		}
+		if !warned.Swap(true) {
+			log.Warn("AutoTLS certificate expired or missing; not announcing Secure WebSocket addresses until it is renewed")
+		}
+		return slices.DeleteFunc(slices.Clone(out), isForgeAddr)
+	}
+}
+
+// isForgeAddr reports whether addr is a Secure WebSocket address on a
+// libp2p.direct name.
+func isForgeAddr(addr ma.Multiaddr) bool {
+	if len(addr) == 0 {
+		return false
+	}
+	switch addr[0].Protocol().Code {
+	case ma.P_DNS, ma.P_DNS4, ma.P_DNS6:
+	default:
+		return false
+	}
+	if !strings.HasSuffix(addr[0].Value(), "."+p2pforge.DefaultForgeDomain) {
+		return false
+	}
+	_, err := addr.ValueForProtocol(ma.P_WS)
+	return err == nil
+}
+
+// forgeCertExpiry returns the expiry of the forge certificate that tlsCfg
+// serves for the peer, if it holds one.
+func forgeCertExpiry(tlsCfg *tls.Config, id peer.ID) (time.Time, bool) {
+	if tlsCfg == nil || tlsCfg.GetCertificate == nil {
+		return time.Time{}, false
+	}
+	name := fmt.Sprintf("probe.%s.%s", peer.ToCid(id).Encode(multibase.MustNewEncoder(multibase.Base36)),
+		p2pforge.DefaultForgeDomain)
+	cert, err := tlsCfg.GetCertificate(&tls.ClientHelloInfo{ServerName: name, Conn: probeConn{}})
+	if err != nil || cert == nil || len(cert.Certificate) == 0 {
+		return time.Time{}, false
+	}
+	leaf := cert.Leaf
+	if leaf == nil {
+		if leaf, err = x509.ParseCertificate(cert.Certificate[0]); err != nil {
+			return time.Time{}, false
+		}
+	}
+	return leaf.NotAfter, true
+}
+
+// probeConn stands in for the connection of a TLS handshake when the
+// certificate is looked up outside one. certmagic only reads its addresses.
+type probeConn struct{ net.Conn }
+
+func (probeConn) LocalAddr() net.Addr  { return &net.TCPAddr{IP: net.IPv4zero} }
+func (probeConn) RemoteAddr() net.Addr { return &net.TCPAddr{IP: net.IPv4zero} }

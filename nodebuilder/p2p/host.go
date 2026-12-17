@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	p2pforge "github.com/ipshipyard/p2p-forge/client"
 	"github.com/libp2p/go-libp2p"
@@ -87,13 +88,24 @@ func newHost(params hostParams) (HostBase, error) {
 	var extra []libp2p.Option
 	var certMgr *p2pforge.P2PForgeCertMgr
 	if autoTLSEnabled(params.Tp, params.StorePath, isEnabled) {
+		// AutoTLS is an extra transport: if its setup fails, run without it.
 		certMgr, err = newAutoTLSCertMgr(params.StorePath, ua.String())
+		if err != nil {
+			log.Warnw("AutoTLS setup failed; running without Secure WebSockets", "err", err)
+			certMgr = nil
+		}
+	}
+	if certMgr != nil {
+		params.Cfg.ListenAddresses = append(params.Cfg.ListenAddresses, forgeListenAddrs(params.Cfg.ListenAddresses)...)
+		id, err := peer.IDFromPrivateKey(params.Key)
 		if err != nil {
 			return nil, err
 		}
-		params.Cfg.ListenAddresses = append(params.Cfg.ListenAddresses, forgeListenAddrs(params.Cfg.ListenAddresses)...)
-		addrF = chainAddrsFactory(params.AddrF, certMgr.AddressFactory())
-		wsOpt = libp2p.Transport(ws.New, ws.WithTLSConfig(certMgr.TLSConfig()))
+		tlsCfg := certMgr.TLSConfig()
+		forgeAddrF := dropExpiredForgeAddrs(certMgr.AddressFactory(),
+			func() (time.Time, bool) { return forgeCertExpiry(tlsCfg, id) }, time.Now)
+		addrF = chainAddrsFactory(params.AddrF, forgeAddrF)
+		wsOpt = libp2p.Transport(ws.New, ws.WithTLSConfig(tlsCfg))
 		// TCP and Secure WebSockets share the TCP port: no new port to open.
 		extra = append(extra, libp2p.ShareTCPListener())
 		log.Info("AutoTLS enabled: serving Secure WebSockets on the TCP port once a libp2p.direct certificate is issued")
@@ -139,7 +151,14 @@ func newHost(params hostParams) (HostBase, error) {
 	if certMgr != nil {
 		certMgr.ProvideHost(h)
 		params.Lc.Append(fx.Hook{
-			OnStart: func(context.Context) error { return certMgr.Start() },
+			OnStart: func(context.Context) error {
+				// Like a setup failure, a start failure must not stop the node.
+				// Without a certificate no WSS address is announced.
+				if err := certMgr.Start(); err != nil {
+					log.Warnw("AutoTLS failed to start; running without Secure WebSockets", "err", err)
+				}
+				return nil
+			},
 			OnStop: func(context.Context) error {
 				certMgr.Stop()
 				return nil

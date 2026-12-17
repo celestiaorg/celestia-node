@@ -1,21 +1,34 @@
 package p2p
 
 import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
+	"math/big"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/caddyserver/certmagic"
 	"github.com/ipfs/go-datastore"
 	dssync "github.com/ipfs/go-datastore/sync"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/metrics"
 	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/host/peerstore/pstoremem"
 	"github.com/libp2p/go-libp2p/p2p/net/conngater"
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
+	ma "github.com/multiformats/go-multiaddr"
+	"github.com/multiformats/go-multibase"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx/fxtest"
 
@@ -46,26 +59,79 @@ func TestForgeListenAddrsSkipsNonTCPAndDuplicates(t *testing.T) {
 func TestAutoTLSEnabled(t *testing.T) {
 	const store node.StorePath = "/store"
 	tests := []struct {
-		name      string
-		tp        node.Type
-		storePath node.StorePath
-		customTLS bool
-		env       string
-		want      bool
+		name         string
+		tp           node.Type
+		storePath    node.StorePath
+		customTLS    bool
+		bootstrapper string
+		enable       string
+		disable      string
+		want         bool
 	}{
-		{name: "bridge with store", tp: node.Bridge, storePath: store, want: true},
-		{name: "light node", tp: node.Light, storePath: store, want: false},
-		{name: "in-memory store", tp: node.Bridge, storePath: "", want: false},
-		{name: "operator TLS cert", tp: node.Bridge, storePath: store, customTLS: true, want: false},
-		{name: "opted out", tp: node.Bridge, storePath: store, env: "true", want: false},
-		{name: "opt-out env not truthy", tp: node.Bridge, storePath: store, env: "false", want: true},
+		{name: "bootstrapper bridge", tp: node.Bridge, storePath: store, bootstrapper: "true", want: true},
+		{name: "bridge that is not a bootstrapper", tp: node.Bridge, storePath: store, want: false},
+		{name: "bridge that opted in", tp: node.Bridge, storePath: store, enable: "true", want: true},
+		{name: "opt-in env not truthy", tp: node.Bridge, storePath: store, enable: "false", want: false},
+		{name: "light bootstrapper", tp: node.Light, storePath: store, bootstrapper: "true", want: false},
+		{name: "in-memory store", tp: node.Bridge, bootstrapper: "true", want: false},
+		{
+			name: "operator TLS cert", tp: node.Bridge, storePath: store, bootstrapper: "true",
+			customTLS: true, want: false,
+		},
+		{
+			name: "bootstrapper opted out", tp: node.Bridge, storePath: store, bootstrapper: "true",
+			disable: "true", want: false,
+		},
+		{
+			name: "opt-out env not truthy", tp: node.Bridge, storePath: store, bootstrapper: "true",
+			disable: "false", want: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv(autoTLSDisableEnv, tt.env)
+			t.Setenv(EnvKeyCelestiaBootstrapper, tt.bootstrapper)
+			t.Setenv(autoTLSEnableEnv, tt.enable)
+			t.Setenv(autoTLSDisableEnv, tt.disable)
 			require.Equal(t, tt.want, autoTLSEnabled(tt.tp, tt.storePath, tt.customTLS))
 		})
 	}
+}
+
+func TestDropExpiredForgeAddrs(t *testing.T) {
+	tcp := ma.StringCast("/ip4/1.2.3.4/tcp/2121")
+	forge := ma.StringCast("/dns4/1-2-3-4.k51qzi5uqu5dl66frjb2so80l5saoxflcc0vmdefj7qzdmetqt8ub6uyp4txou" +
+		".libp2p.direct/tcp/2121/tls/ws")
+	other := ma.StringCast("/dns4/example.com/tcp/2122/tls/ws")
+	in := func([]ma.Multiaddr) []ma.Multiaddr { return []ma.Multiaddr{tcp, forge, other} }
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	tests := []struct {
+		name   string
+		expiry time.Time
+		ok     bool
+		want   []ma.Multiaddr
+	}{
+		{name: "valid certificate", expiry: now.Add(time.Hour), ok: true, want: []ma.Multiaddr{tcp, forge, other}},
+		{name: "expired certificate", expiry: now.Add(-time.Hour), ok: true, want: []ma.Multiaddr{tcp, other}},
+		{name: "certificate not found", ok: false, want: []ma.Multiaddr{tcp, other}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			expiry := func() (time.Time, bool) { return tt.expiry, tt.ok }
+			got := dropExpiredForgeAddrs(in, expiry, clock)(nil)
+			require.Equal(t, tt.want, got)
+		})
+	}
+
+	t.Run("no forge address skips the lookup", func(t *testing.T) {
+		expiry := func() (time.Time, bool) {
+			t.Fatal("expiry must not be looked up without a forge address")
+			return time.Time{}, false
+		}
+		plain := func([]ma.Multiaddr) []ma.Multiaddr { return []ma.Multiaddr{tcp} }
+		require.Equal(t, []ma.Multiaddr{tcp}, dropExpiredForgeAddrs(plain, expiry, clock)(nil))
+	})
 }
 
 // TestNewHostAutoTLS checks that a bridge host serves Secure WebSockets on its
@@ -73,6 +139,7 @@ func TestAutoTLSEnabled(t *testing.T) {
 func TestNewHostAutoTLS(t *testing.T) {
 	t.Setenv(tlsPath, "")
 	t.Setenv(autoTLSDisableEnv, "")
+	t.Setenv(EnvKeyCelestiaBootstrapper, "true")
 
 	port := freeTCPPort(t)
 	cfg := DefaultConfig(node.Bridge)
@@ -101,6 +168,29 @@ func TestNewHostAutoTLS(t *testing.T) {
 		require.NotContains(t, a.String(), "/ws", "no WSS address may be announced before a cert exists")
 	}
 	require.DirExists(t, filepath.Join(store, autoTLSCertDir))
+}
+
+// TestNewHostAutoTLSSetupFailure checks that a node whose AutoTLS setup fails
+// still starts, without a WSS listener.
+func TestNewHostAutoTLSSetupFailure(t *testing.T) {
+	t.Setenv(tlsPath, "")
+	t.Setenv(autoTLSDisableEnv, "")
+	t.Setenv(EnvKeyCelestiaBootstrapper, "true")
+
+	// A file where the cert directory must go makes the setup fail.
+	store := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(store, autoTLSCertDir), nil, 0o600))
+
+	port := freeTCPPort(t)
+	cfg := DefaultConfig(node.Bridge)
+	cfg.ListenAddresses = []string{fmt.Sprintf("/ip4/127.0.0.1/tcp/%d", port)}
+	cfg.NoAnnounceAddresses = nil
+
+	h := newTestHost(t, &cfg, node.Bridge, node.StorePath(store))
+	require.NoError(t, Listen(&cfg)(h))
+	for _, a := range h.Network().ListenAddresses() {
+		require.NotContains(t, a.String(), "/ws")
+	}
 }
 
 func TestNewHostAutoTLSDisabledForLight(t *testing.T) {
@@ -156,4 +246,51 @@ func freeTCPPort(t *testing.T) int {
 	require.NoError(t, err)
 	defer l.Close()
 	return l.Addr().(*net.TCPAddr).Port
+}
+
+// TestForgeCertExpiry looks up a wildcard forge certificate in a certmagic
+// cache, as the forge certificate manager serves it.
+func TestForgeCertExpiry(t *testing.T) {
+	priv, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	require.NoError(t, err)
+	id, err := peer.IDFromPrivateKey(priv)
+	require.NoError(t, err)
+	b36 := peer.ToCid(id).Encode(multibase.MustNewEncoder(multibase.Base36))
+
+	notAfter := time.Now().Add(48 * time.Hour).Truncate(time.Second).UTC()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		DNSNames:     []string{"*." + b36 + ".libp2p.direct"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     notAfter,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+
+	cache := certmagic.NewCache(certmagic.CacheOptions{
+		GetConfigForCert: func(certmagic.Certificate) (*certmagic.Config, error) {
+			return nil, errors.New("unmanaged certificates only")
+		},
+	})
+	t.Cleanup(cache.Stop)
+	cm := certmagic.New(cache, certmagic.Config{Storage: &certmagic.FileStorage{Path: t.TempDir()}})
+	_, err = cm.CacheUnmanagedTLSCertificate(context.Background(),
+		tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil)
+	require.NoError(t, err)
+
+	got, ok := forgeCertExpiry(cm.TLSConfig(), id)
+	require.True(t, ok)
+	require.True(t, notAfter.Equal(got), "got %v, want %v", got, notAfter)
+
+	other, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	require.NoError(t, err)
+	otherID, err := peer.IDFromPrivateKey(other)
+	require.NoError(t, err)
+	_, ok = forgeCertExpiry(cm.TLSConfig(), otherID)
+	require.False(t, ok, "a certificate for another peer must not match")
+
+	_, ok = forgeCertExpiry(nil, id)
+	require.False(t, ok)
 }
