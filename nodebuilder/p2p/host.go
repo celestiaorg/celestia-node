@@ -87,7 +87,11 @@ func newHost(params hostParams) (HostBase, error) {
 	wsOpt := wsTransport(tlsCfg)
 	var extra []libp2p.Option
 	var certMgr *p2pforge.P2PForgeCertMgr
-	if autoTLSEnabled(params.Tp, params.StorePath, isEnabled) {
+	id, err := peer.IDFromPrivateKey(params.Key)
+	if err != nil {
+		return nil, err
+	}
+	if autoTLSEnabled(params.Tp, params.StorePath, isEnabled, params.Net, id) {
 		// AutoTLS is an extra transport: if its setup fails, run without it.
 		certMgr, err = newAutoTLSCertMgr(params.StorePath, ua.String())
 		if err != nil {
@@ -97,10 +101,6 @@ func newHost(params hostParams) (HostBase, error) {
 	}
 	if certMgr != nil {
 		params.Cfg.ListenAddresses = append(params.Cfg.ListenAddresses, forgeListenAddrs(params.Cfg.ListenAddresses)...)
-		id, err := peer.IDFromPrivateKey(params.Key)
-		if err != nil {
-			return nil, err
-		}
 		tlsCfg := certMgr.TLSConfig()
 		forgeAddrF := dropExpiredForgeAddrs(certMgr.AddressFactory(),
 			func() (time.Time, bool) { return forgeCertExpiry(tlsCfg, id) }, time.Now)

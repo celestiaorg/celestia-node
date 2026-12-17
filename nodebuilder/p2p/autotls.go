@@ -42,20 +42,22 @@ const (
 )
 
 // autoTLSEnabled reports whether the node should obtain and serve an AutoTLS
-// certificate. It runs on bridge nodes only, and by default only on
-// bootstrappers (CELESTIA_BOOTSTRAPPER=true): they are the nodes browsers
-// bootstrap from. Other bridges opt in with CELESTIA_ENABLE_AUTOTLS=true, so
-// they make no calls to the registration service unless the operator asks.
+// certificate. It runs on bridge nodes only, and by default only on the
+// network's bootstrappers: the nodes browsers bootstrap from. A bridge counts
+// as one when its peer ID is in the hardcoded bootstrap list, so listed
+// operators need no config. CELESTIA_BOOTSTRAPPER=true counts too. Other
+// bridges opt in with CELESTIA_ENABLE_AUTOTLS=true, so they make no calls to
+// the registration service unless the operator asks.
 // It needs a persistent store and stays off when the operator supplies a
 // valid certificate via CELESTIA_TLS_PATH.
-func autoTLSEnabled(tp node.Type, storePath node.StorePath, customTLS bool) bool {
+func autoTLSEnabled(tp node.Type, storePath node.StorePath, customTLS bool, net Network, id peer.ID) bool {
 	if tp != node.Bridge || storePath == "" || customTLS {
 		return false
 	}
 	if envTrue(autoTLSDisableEnv) {
 		return false
 	}
-	return isBootstrapper() || envTrue(autoTLSEnableEnv)
+	return isListedBootstrapper(net, id) || isBootstrapper() || envTrue(autoTLSEnableEnv)
 }
 
 // envTrue reports whether the environment variable holds a true value.
@@ -188,3 +190,19 @@ type probeConn struct{ net.Conn }
 
 func (probeConn) LocalAddr() net.Addr  { return &net.TCPAddr{IP: net.IPv4zero} }
 func (probeConn) RemoteAddr() net.Addr { return &net.TCPAddr{IP: net.IPv4zero} }
+
+// isListedBootstrapper reports whether id is one of the hardcoded bootstrap
+// peers of the network. Every entry in bootstrapList carries a peer ID.
+func isListedBootstrapper(net Network, id peer.ID) bool {
+	addrs, err := bootstrappersFor(net)
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		info, err := peer.AddrInfoFromString(a)
+		if err == nil && info.ID == id {
+			return true
+		}
+	}
+	return false
+}

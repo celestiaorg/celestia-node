@@ -58,32 +58,52 @@ func TestForgeListenAddrsSkipsNonTCPAndDuplicates(t *testing.T) {
 
 func TestAutoTLSEnabled(t *testing.T) {
 	const store node.StorePath = "/store"
+	// Listed in bootstrapList for Mocha only.
+	listed := mustPeerID(t, "12D3KooWPHgLgPTtPjuKtZjXbZRiUSVMvFpqek8T1we93auG3uoK")
+	priv, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	require.NoError(t, err)
+	unlisted, err := peer.IDFromPrivateKey(priv)
+	require.NoError(t, err)
 	tests := []struct {
 		name         string
 		tp           node.Type
 		storePath    node.StorePath
 		customTLS    bool
+		net          Network
+		id           peer.ID
 		bootstrapper string
 		enable       string
 		disable      string
 		want         bool
 	}{
-		{name: "bootstrapper bridge", tp: node.Bridge, storePath: store, bootstrapper: "true", want: true},
-		{name: "bridge that is not a bootstrapper", tp: node.Bridge, storePath: store, want: false},
-		{name: "bridge that opted in", tp: node.Bridge, storePath: store, enable: "true", want: true},
-		{name: "opt-in env not truthy", tp: node.Bridge, storePath: store, enable: "false", want: false},
-		{name: "light bootstrapper", tp: node.Light, storePath: store, bootstrapper: "true", want: false},
-		{name: "in-memory store", tp: node.Bridge, bootstrapper: "true", want: false},
+		{name: "listed bootstrapper", tp: node.Bridge, storePath: store, net: Mocha, id: listed, want: true},
+		{name: "listed on another network", tp: node.Bridge, storePath: store, net: Mainnet, id: listed, want: false},
+		{name: "custom network", tp: node.Bridge, storePath: store, net: "private-net", id: listed, want: false},
+		{name: "unlisted bridge", tp: node.Bridge, storePath: store, net: Mocha, id: unlisted, want: false},
 		{
-			name: "operator TLS cert", tp: node.Bridge, storePath: store, bootstrapper: "true",
+			name: "CELESTIA_BOOTSTRAPPER bridge", tp: node.Bridge, storePath: store, net: Mocha, id: unlisted,
+			bootstrapper: "true", want: true,
+		},
+		{
+			name: "bridge that opted in", tp: node.Bridge, storePath: store, net: Mocha, id: unlisted,
+			enable: "true", want: true,
+		},
+		{
+			name: "opt-in env not truthy", tp: node.Bridge, storePath: store, net: Mocha, id: unlisted,
+			enable: "false", want: false,
+		},
+		{name: "light node", tp: node.Light, storePath: store, net: Mocha, id: listed, want: false},
+		{name: "in-memory store", tp: node.Bridge, net: Mocha, id: listed, want: false},
+		{
+			name: "operator TLS cert", tp: node.Bridge, storePath: store, net: Mocha, id: listed,
 			customTLS: true, want: false,
 		},
 		{
-			name: "bootstrapper opted out", tp: node.Bridge, storePath: store, bootstrapper: "true",
+			name: "bootstrapper opted out", tp: node.Bridge, storePath: store, net: Mocha, id: listed,
 			disable: "true", want: false,
 		},
 		{
-			name: "opt-out env not truthy", tp: node.Bridge, storePath: store, bootstrapper: "true",
+			name: "opt-out env not truthy", tp: node.Bridge, storePath: store, net: Mocha, id: listed,
 			disable: "false", want: true,
 		},
 	}
@@ -92,9 +112,31 @@ func TestAutoTLSEnabled(t *testing.T) {
 			t.Setenv(EnvKeyCelestiaBootstrapper, tt.bootstrapper)
 			t.Setenv(autoTLSEnableEnv, tt.enable)
 			t.Setenv(autoTLSDisableEnv, tt.disable)
-			require.Equal(t, tt.want, autoTLSEnabled(tt.tp, tt.storePath, tt.customTLS))
+			require.Equal(t, tt.want, autoTLSEnabled(tt.tp, tt.storePath, tt.customTLS, tt.net, tt.id))
 		})
 	}
+}
+
+// TestListedBootstrapperCoversEveryEntry checks that every hardcoded
+// bootstrapper carries a peer ID, so each one gets AutoTLS without config.
+func TestListedBootstrapperCoversEveryEntry(t *testing.T) {
+	for _, net := range []Network{Mainnet, Mocha} {
+		addrs, err := bootstrappersFor(net)
+		require.NoError(t, err)
+		require.NotEmpty(t, addrs)
+		for _, a := range addrs {
+			info, err := peer.AddrInfoFromString(a)
+			require.NoError(t, err, a)
+			require.True(t, isListedBootstrapper(net, info.ID), a)
+		}
+	}
+}
+
+func mustPeerID(t *testing.T, s string) peer.ID {
+	t.Helper()
+	id, err := peer.Decode(s)
+	require.NoError(t, err)
+	return id
 }
 
 func TestDropExpiredForgeAddrs(t *testing.T) {
@@ -139,7 +181,7 @@ func TestDropExpiredForgeAddrs(t *testing.T) {
 func TestNewHostAutoTLS(t *testing.T) {
 	t.Setenv(tlsPath, "")
 	t.Setenv(autoTLSDisableEnv, "")
-	t.Setenv(EnvKeyCelestiaBootstrapper, "true")
+	t.Setenv(autoTLSEnableEnv, "true")
 
 	port := freeTCPPort(t)
 	cfg := DefaultConfig(node.Bridge)
@@ -175,7 +217,7 @@ func TestNewHostAutoTLS(t *testing.T) {
 func TestNewHostAutoTLSSetupFailure(t *testing.T) {
 	t.Setenv(tlsPath, "")
 	t.Setenv(autoTLSDisableEnv, "")
-	t.Setenv(EnvKeyCelestiaBootstrapper, "true")
+	t.Setenv(autoTLSEnableEnv, "true")
 
 	// A file where the cert directory must go makes the setup fail.
 	store := t.TempDir()
