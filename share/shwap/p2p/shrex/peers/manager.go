@@ -168,7 +168,7 @@ func NewManager(
 	return s, nil
 }
 
-func (m *Manager) Start(startCtx context.Context) error {
+func (m *Manager) Start(context.Context) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 
@@ -182,10 +182,6 @@ func (m *Manager) Start(startCtx context.Context) error {
 	err := m.shrexSub.AddValidator(validatorFn)
 	if err != nil {
 		return fmt.Errorf("registering validator: %w", err)
-	}
-	err = m.shrexSub.Start(startCtx)
-	if err != nil {
-		return fmt.Errorf("starting shrexsub: %w", err)
 	}
 
 	headerSub, err := m.headerSub.Subscribe()

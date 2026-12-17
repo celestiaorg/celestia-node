@@ -63,6 +63,13 @@ func shrexComponents(tp node.Type, cfg *Config) fx.Option {
 			func(ctx context.Context, h host.Host, network modp2p.Network) (*shrexsub.PubSub, error) {
 				return shrexsub.NewPubSub(ctx, h, network.String())
 			}),
+		fx.Invoke(func(lc fx.Lifecycle, sub *shrexsub.PubSub) error {
+			lc.Append(fx.Hook{
+				OnStart: sub.Start,
+				OnStop:  sub.Stop,
+			})
+			return nil
+		}),
 		// shrex-nd client
 		fx.Provide(
 			func(host host.Host, network modp2p.Network) (*shrex.Client, error) {
@@ -111,13 +118,6 @@ func shrexComponents(tp node.Type, cfg *Config) fx.Option {
 			fx.Provide(store.NewGetter),
 			fx.Provide(func(shrexSub *shrexsub.PubSub) shrexsub.BroadcastFn {
 				return shrexSub.Broadcast
-			}),
-			fx.Invoke(func(lc fx.Lifecycle, sub *shrexsub.PubSub) error {
-				lc.Append(fx.Hook{
-					OnStart: sub.Start,
-					OnStop:  sub.Stop,
-				})
-				return nil
 			}),
 		)
 	default:
