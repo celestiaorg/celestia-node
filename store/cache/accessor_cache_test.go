@@ -361,3 +361,31 @@ func (m *mockAccessor) checkClosed(t *testing.T, expected bool) {
 	defer m.m.Unlock()
 	require.Equal(t, expected, m.isClosed)
 }
+
+type failingCloseAccessor struct {
+	mockAccessor
+	closeErr error
+}
+
+func (f *failingCloseAccessor) Close() error {
+	return f.closeErr
+}
+
+func TestAccessorCache_RemoveEvictsOnCloseError(t *testing.T) {
+	ctx := context.Background()
+	cache, err := NewAccessorCache("test", 10)
+	require.NoError(t, err)
+
+	expectedErr := errors.New("close failed")
+	height := uint64(42)
+
+	rc, err := cache.GetOrLoad(ctx, height, func(context.Context) (eds.AccessorStreamer, error) {
+		return &failingCloseAccessor{closeErr: expectedErr}, nil
+	})
+	require.NoError(t, err)
+	require.NoError(t, rc.Close())
+
+	err = cache.Remove(height)
+	require.ErrorIs(t, err, expectedErr)
+	require.False(t, cache.Has(height))
+}
