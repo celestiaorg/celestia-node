@@ -152,12 +152,15 @@ func (bc *AccessorCache) Remove(height uint64) error {
 		// item is not in cache
 		return nil
 	}
-	if err := ac.close(); err != nil {
-		return err
+	err := ac.close()
+	lk.Lock()
+	if cur, ok := bc.cache.Peek(height); ok && cur == ac {
+		// The cache will call evictFn on removal, where ac.close() is a no-op
+		// because ac.isClosed is already true.
+		bc.cache.Remove(height)
 	}
-	// The cache will call evictFn on removal, where accessor close will be called.
-	bc.cache.Remove(height)
-	return nil
+	lk.Unlock()
+	return err
 }
 
 // EnableMetrics enables metrics for the cache.
