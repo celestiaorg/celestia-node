@@ -85,3 +85,36 @@ func TestFromProtoRejectsTooManyShares(t *testing.T) {
 	_, err = shwap.RowNamespaceDataFromProto(&pb.RowNamespaceData{Shares: shares[:share.MaxSquareSize]})
 	require.NoError(t, err)
 }
+
+// TestMaxRowNamespaceDataSizeBoundsLargestRows checks the bounds at the largest
+// square size and for an absence proof, which carries a leaf hash.
+func TestMaxRowNamespaceDataSizeBoundsLargestRows(t *testing.T) {
+	odsSize := share.MaxSquareSize
+	square, _ := edstest.RandEDSWithNamespace(t, libshare.RandomNamespace(), odsSize*odsSize, odsSize)
+	rowShares, err := libshare.FromBytes(square.Row(0))
+	require.NoError(t, err)
+	rnd, err := shwap.RowNamespaceDataFromShares(rowShares, rowShares[0].Namespace(), 0)
+	require.NoError(t, err)
+	require.Len(t, rnd.Shares, odsSize)
+	require.LessOrEqual(t, wireSize(t, rnd.WriteTo), shwap.MaxRowNamespaceDataSize(odsSize))
+	for _, side := range []shwap.RowSide{shwap.Left, shwap.Right} {
+		row, err := shwap.RowFromEDS(square, 0, side)
+		require.NoError(t, err)
+		require.LessOrEqual(t, wireSize(t, row.WriteTo), shwap.MaxRowSize(odsSize))
+	}
+
+	// A namespace between two namespaces of the row gets an absence proof.
+	const absentOdsSize = 16
+	square = edstest.RandEDS(t, absentOdsSize)
+	rowShares, err = libshare.FromBytes(square.Row(0))
+	require.NoError(t, err)
+	nsBytes := bytes.Clone(rowShares[0].Namespace().Bytes())
+	nsBytes[len(nsBytes)-1]++
+	absent, err := libshare.NewNamespaceFromBytes(nsBytes)
+	require.NoError(t, err)
+	require.True(t, absent.IsLessThan(rowShares[1].Namespace()), "namespace must fall between the first two shares")
+	rnd, err = shwap.RowNamespaceDataFromShares(rowShares, absent, 0)
+	require.NoError(t, err)
+	require.True(t, rnd.Proof.IsOfAbsence())
+	require.LessOrEqual(t, wireSize(t, rnd.WriteTo), shwap.MaxRowNamespaceDataSize(absentOdsSize))
+}
