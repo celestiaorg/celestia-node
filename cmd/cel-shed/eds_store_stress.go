@@ -39,13 +39,8 @@ func init() {
 	edsStoreCmd.AddCommand(edsStoreStress)
 
 	defaultPath := "~/.edssser"
-	path, err := utils.ExpandHome(defaultPath)
-	if err != nil {
-		panic(err)
-	}
-
 	pathFlagUsage := fmt.Sprintf("Directory path to use for stress test. Uses %s by default.", defaultPath)
-	edsStoreStress.Flags().String(edsStorePathFlag, path, pathFlagUsage)
+	edsStoreStress.Flags().String(edsStorePathFlag, defaultPath, pathFlagUsage)
 	edsStoreStress.Flags().String(pyroscopeEndpointFlag, "",
 		"Pyroscope address. If no address provided, pyroscope will be disabled")
 	edsStoreStress.Flags().Int(edsWritesFlag, math.MaxInt, "Total EDS writes to make. MaxInt by default.")
@@ -95,6 +90,10 @@ var edsStoreStress = &cobra.Command{
 		}
 
 		path, _ := cmd.Flags().GetString(edsStorePathFlag)
+		path, err = utils.ExpandHome(path)
+		if err != nil {
+			return err
+		}
 		fmt.Printf("using %s\n", path)
 
 		freshStart, _ := cmd.Flags().GetBool(edsFreshStartFlag)
