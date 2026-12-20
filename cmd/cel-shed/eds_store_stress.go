@@ -12,10 +12,10 @@ import (
 
 	"github.com/grafana/pyroscope-go"
 	logging "github.com/ipfs/go-log/v2"
-	"github.com/mitchellh/go-homedir"
 	"github.com/spf13/cobra"
 
 	"github.com/celestiaorg/celestia-node/libs/edssser"
+	"github.com/celestiaorg/celestia-node/libs/utils"
 	"github.com/celestiaorg/celestia-node/nodebuilder"
 	"github.com/celestiaorg/celestia-node/nodebuilder/node"
 )
@@ -39,7 +39,7 @@ func init() {
 	edsStoreCmd.AddCommand(edsStoreStress)
 
 	defaultPath := "~/.edssser"
-	path, err := homedir.Expand(defaultPath)
+	path, err := utils.ExpandHome(defaultPath)
 	if err != nil {
 		panic(err)
 	}
