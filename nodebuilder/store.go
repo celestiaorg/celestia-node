@@ -16,11 +16,11 @@ import (
 	"github.com/ipfs/go-datastore"
 	contextds "github.com/ipfs/go-datastore/context"
 	dsbadger "github.com/ipfs/go-ds-badger4"
-	"github.com/mitchellh/go-homedir"
 
 	libshare "github.com/celestiaorg/go-square/v4/share"
 
 	"github.com/celestiaorg/celestia-node/libs/keystore"
+	"github.com/celestiaorg/celestia-node/libs/utils"
 	nodemod "github.com/celestiaorg/celestia-node/nodebuilder/node"
 	"github.com/celestiaorg/celestia-node/nodebuilder/p2p"
 )
@@ -254,7 +254,7 @@ func IsOpened(path string) (bool, error) {
 }
 
 func storePath(path string) (string, error) {
-	return homedir.Expand(filepath.Clean(path))
+	return utils.ExpandHome(filepath.Clean(path))
 }
 
 func configPath(base string) string {

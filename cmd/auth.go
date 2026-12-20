@@ -10,13 +10,13 @@ import (
 
 	"github.com/cristalhq/jwt/v5"
 	"github.com/filecoin-project/go-jsonrpc/auth"
-	"github.com/mitchellh/go-homedir"
 	"github.com/spf13/cobra"
 	flag "github.com/spf13/pflag"
 
 	"github.com/celestiaorg/celestia-node/api/rpc/perms"
 	"github.com/celestiaorg/celestia-node/libs/authtoken"
 	"github.com/celestiaorg/celestia-node/libs/keystore"
+	"github.com/celestiaorg/celestia-node/libs/utils"
 	nodemod "github.com/celestiaorg/celestia-node/nodebuilder/node"
 )
 
@@ -81,7 +81,7 @@ func AuthCmd(fsets ...*flag.FlagSet) *cobra.Command {
 }
 
 func newKeystore(path string) (keystore.Keystore, error) {
-	expanded, err := homedir.Expand(filepath.Clean(path))
+	expanded, err := utils.ExpandHome(filepath.Clean(path))
 	if err != nil {
 		return nil, err
 	}
