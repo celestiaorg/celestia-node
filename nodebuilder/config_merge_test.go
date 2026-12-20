@@ -16,6 +16,9 @@ import (
 // rules fails this test.
 func TestUpdateConfigMergeRules(t *testing.T) {
 	newCfg := DefaultConfig(node.Bridge)
+	// Give both address lists non-empty defaults, so the test can see them being filled.
+	newCfg.P2P.AnnounceAddresses = []string{"/ip4/5.6.7.8/tcp/2"}
+	newCfg.P2P.NoAnnounceAddresses = []string{"/ip4/9.9.9.9/tcp/3"}
 	require.True(t, newCfg.P2P.PeerExchange, "test needs a default of true")
 	require.NotEmpty(t, newCfg.P2P.ListenAddresses)
 	require.NotEmpty(t, newCfg.RPC.Port)
@@ -37,6 +40,8 @@ func TestUpdateConfigMergeRules(t *testing.T) {
 	oldCfg.P2P.NoAnnounceAddresses = nil
 
 	wantDefaults := DefaultConfig(node.Bridge)
+	wantDefaults.P2P.AnnounceAddresses = []string{"/ip4/5.6.7.8/tcp/2"}
+	wantDefaults.P2P.NoAnnounceAddresses = []string{"/ip4/9.9.9.9/tcp/3"}
 	got, err := updateConfig(oldCfg, newCfg)
 	require.NoError(t, err)
 	require.Same(t, oldCfg, got, "updateConfig must update the old config in place")
@@ -55,8 +60,8 @@ func TestUpdateConfigMergeRules(t *testing.T) {
 	require.Equal(t, wantDefaults.RPC.Address, got.RPC.Address)
 	require.Equal(t, wantDefaults.Header.Store, got.Header.Store)
 	require.Equal(t, wantDefaults.Share.PeerManagerParams, got.Share.PeerManagerParams)
-	require.Equal(t, wantDefaults.P2P.NoAnnounceAddresses, got.P2P.NoAnnounceAddresses)
-	require.Equal(t, wantDefaults.P2P.AnnounceAddresses, got.P2P.AnnounceAddresses)
+	require.Equal(t, []string{"/ip4/5.6.7.8/tcp/2"}, got.P2P.AnnounceAddresses, "empty slice is filled")
+	require.Equal(t, []string{"/ip4/9.9.9.9/tcp/3"}, got.P2P.NoAnnounceAddresses, "nil slice is filled")
 
 	// The new config is not changed.
 	require.Equal(t, wantDefaults, newCfg)
