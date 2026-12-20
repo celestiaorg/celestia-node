@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/cristalhq/jwt/v5"
 	"github.com/filecoin-project/go-jsonrpc/auth"
 	"github.com/ipfs/go-datastore"
+
+	"github.com/celestiaorg/celestia-node/api/rpc/perms"
 )
 
 // ErrRevoked indicates that a token has been revoked.
@@ -40,10 +43,14 @@ func (v *Verifier) Verify(ctx context.Context, token string) ([]auth.Permission,
 	if err != nil {
 		return nil, err
 	}
-	return v.verify(ctx, tk)
+	p, err := v.verify(ctx, tk)
+	if err != nil {
+		return nil, err
+	}
+	return p.Allow, nil
 }
 
-// VerifyAndRegister verifies a token and cancels the request when it is revoked.
+// VerifyAndRegister verifies a token and cancels the request when the token is revoked or expires.
 // Call the returned function when the request finishes. The context must be unique per request.
 func (v *Verifier) VerifyAndRegister(
 	ctx context.Context, token string, cancel context.CancelFunc,
@@ -55,7 +62,7 @@ func (v *Verifier) VerifyAndRegister(
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	// Checking under the same lock as Revoke closes the authentication/registration race.
-	permissions, err := v.verify(ctx, tk)
+	p, err := v.verify(ctx, tk)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -64,7 +71,16 @@ func (v *Verifier) VerifyAndRegister(
 		v.sessions[key] = make(map[context.Context]context.CancelFunc)
 	}
 	v.sessions[key][ctx] = cancel
-	return permissions, func() {
+	// Long-lived requests, such as WebSocket connections, are authenticated only once.
+	// End them when the token expires.
+	var expiry *time.Timer
+	if !p.ExpiresAt.IsZero() {
+		expiry = time.AfterFunc(time.Until(p.ExpiresAt), cancel)
+	}
+	return p.Allow, func() {
+		if expiry != nil {
+			expiry.Stop()
+		}
 		v.mu.Lock()
 		defer v.mu.Unlock()
 		delete(v.sessions[key], ctx)
@@ -99,8 +115,8 @@ func (v *Verifier) Revoke(ctx context.Context, token string) error {
 	return nil
 }
 
-func (v *Verifier) verify(ctx context.Context, tk *jwt.Token) ([]auth.Permission, error) {
-	permissions, err := extractPermissions(tk)
+func (v *Verifier) verify(ctx context.Context, tk *jwt.Token) (*perms.JWTPayload, error) {
+	p, err := extractPayload(tk)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +127,7 @@ func (v *Verifier) verify(ctx context.Context, tk *jwt.Token) ([]auth.Permission
 	if revoked {
 		return nil, ErrRevoked
 	}
-	return permissions, nil
+	return p, nil
 }
 
 func tokenKey(tk *jwt.Token) datastore.Key {

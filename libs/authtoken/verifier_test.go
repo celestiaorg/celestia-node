@@ -260,3 +260,39 @@ func TestVerifierParsesOnce(t *testing.T) {
 	require.Equal(t, 1, counter.calls)
 	require.ErrorIs(t, ctx.Err(), context.Canceled)
 }
+
+func TestVerifyAndRegisterCancelsOnExpiry(t *testing.T) {
+	ctx := context.Background()
+	signer, verifier := testSigner(t)
+	v := NewVerifier(verifier, ds_sync.MutexWrap(datastore.NewMapDatastore()))
+
+	shortLived, err := NewSignedJWT(signer, perms.AllPerms, 200*time.Millisecond)
+	require.NoError(t, err)
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	_, release, err := v.VerifyAndRegister(reqCtx, shortLived, cancel)
+	require.NoError(t, err)
+	defer release()
+	select {
+	case <-reqCtx.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("session was not canceled after its token expired")
+	}
+
+	// A released session is not canceled when its token expires later.
+	released, err := NewSignedJWT(signer, perms.AllPerms, 200*time.Millisecond)
+	require.NoError(t, err)
+	var canceled bool
+	var mu sync.Mutex
+	_, release, err = v.VerifyAndRegister(context.Background(), released, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		canceled = true
+	})
+	require.NoError(t, err)
+	release()
+	time.Sleep(400 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	require.False(t, canceled)
+}
