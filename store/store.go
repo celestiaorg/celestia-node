@@ -41,14 +41,12 @@ type AccessorGetter interface {
 	HasByHeight(ctx context.Context, height uint64) (bool, error)
 }
 
-// Store is a storage for EDS files. It persists EDS files on disk in form of Q1Q4 files or ODS
-// files. It provides methods to put, get and remove EDS files. It has two caches: recent eds cache
-// and availability cache. Recent eds cache is used to cache recent blocks. Availability cache is
-// used to cache blocks that are accessed by sample requests. Store is thread-safe.
+// Store persists EDS files on disk and optionally caches recent blocks in memory.
+// It is safe for concurrent use.
 type Store struct {
 	// basepath is the root directory of the store
 	basepath string
-	// cache is used to cache recent blocks and blocks that are accessed frequently
+	// cache holds recently written blocks
 	cache cache.Cache
 	// stripedLocks is used to synchronize parallel operations
 	stripLock *striplock
