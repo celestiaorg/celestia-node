@@ -1,0 +1,14 @@
+---
+services:
+  validator:
+    image: ghcr.io/celestiaorg/celestia-devnet-validator:${APP_VERSION:?Set APP_VERSION to a celestia-app release tag}
+    environment:
+      FIBRE_HOST: validator:7980
+  bridge:
+    image: ghcr.io/celestiaorg/celestia-devnet-bridge:local
+    depends_on: [validator]
+    volumes:
+      - bridge:/data/bridge
+
+volumes:
+  bridge:
