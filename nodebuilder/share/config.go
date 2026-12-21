@@ -14,6 +14,8 @@ import (
 type Config struct {
 	// EDSStoreParams sets eds store configuration parameters
 	EDSStoreParams *store.Parameters
+	// ShrexCacheSize limits disk-backed accessors retained by height. Zero disables this cache.
+	ShrexCacheSize int
 
 	// Shrex sets client and server configuration parameters of the shrex protocol
 	ShrexClient *shrex.ClientParams
@@ -27,6 +29,8 @@ type Config struct {
 
 func DefaultConfig(tp node.Type) Config {
 	cfg := Config{
+		// Each accessor can retain proofs for both rows and columns.
+		ShrexCacheSize:    2,
 		EDSStoreParams:    store.DefaultParameters(),
 		Discovery:         discovery.DefaultParameters(),
 		ShrexClient:       shrex.DefaultClientParameters(),
@@ -55,6 +59,10 @@ func (cfg *Config) Validate(tp node.Type) error {
 
 	if err := cfg.ShrexClient.Validate(); err != nil {
 		return fmt.Errorf("shrex-client: %w", err)
+	}
+
+	if cfg.ShrexCacheSize < 0 {
+		return fmt.Errorf("shrex cache size cannot be negative")
 	}
 
 	if err := cfg.ShrexServer.Validate(); err != nil {
