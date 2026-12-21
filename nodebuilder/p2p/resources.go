@@ -18,17 +18,11 @@ func resourceManager(params resourceManagerParams) (network.ResourceManager, err
 // connections at once, so it may act as this many peers.
 const maxConnsPerIP = 8
 
-// Bridge inbound stream limits. A new inbound stream counts against the peer
-// scope and the shared transient scope until its protocol is negotiated, and
-// libp2p has no per-peer limit inside the transient scope. With the libp2p
-// defaults, the transient inbound limit is smaller than the per-peer limit, so
-// one peer that opens streams and never negotiates them can fill the transient
-// scope. Then the bridge rejects new streams from all peers, for every protocol.
-//
-// These limits make the transient scope larger than what the peers behind one
-// source IP can hold, and keep the system scope larger than the transient scope.
-// Many source IPs can still fill the transient scope; only a per-peer transient
-// limit in libp2p can prevent that.
+// Bridge inbound stream limits. They keep these invariants:
+//   - The transient inbound limit is larger than the inbound limit of all the
+//     peers that one source IP may hold (maxConnsPerIP).
+//   - The system inbound limit is larger than the transient inbound limit.
+//   - The per-peer inbound limit stays above what one honest peer uses.
 const (
 	// bridgePeerStreamsInbound caps the inbound streams of one peer. It stays
 	// above what one honest peer can use: the shrex per-peer service limit

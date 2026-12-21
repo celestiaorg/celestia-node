@@ -37,10 +37,9 @@ func scaledBridgeLimits(t *testing.T, memory int64) rcmgr.PartialLimitConfig {
 	return limits.Scale(memory/8, testFDs).ToPartialLimitConfig()
 }
 
-// TestBridgeTransientOutlastsOneSourceIP checks that the peers behind one IP
-// address cannot fill the transient inbound stream budget. Streams wait in the
-// transient scope until their protocol is negotiated. If one source could fill
-// that scope, it could make the bridge reject new streams from every peer.
+// TestBridgeTransientOutlastsOneSourceIP checks that the transient inbound
+// stream limit is larger than the inbound limit of all the peers that one
+// source IP may hold.
 func TestBridgeTransientOutlastsOneSourceIP(t *testing.T) {
 	for _, memory := range hostMemories {
 		limits := scaledBridgeLimits(t, memory)
@@ -52,8 +51,8 @@ func TestBridgeTransientOutlastsOneSourceIP(t *testing.T) {
 	}
 }
 
-// TestBridgeSystemRoomBeyondTransient checks that a full transient scope still
-// leaves system capacity for streams that finished protocol negotiation.
+// TestBridgeSystemRoomBeyondTransient checks that the system inbound stream
+// limit is larger than the transient inbound stream limit.
 func TestBridgeSystemRoomBeyondTransient(t *testing.T) {
 	for _, memory := range hostMemories {
 		limits := scaledBridgeLimits(t, memory)
