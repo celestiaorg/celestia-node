@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/celestiaorg/celestia-node/store/cache"
 )
@@ -105,4 +106,30 @@ func paramsNoCache() *Parameters {
 	params := DefaultParameters()
 	params.RecentBlocksCacheSize = 0
 	return params
+}
+
+func TestCachedStore_ConcurrentReadsAndStop(t *testing.T) {
+	ctx := t.Context()
+	s, err := NewStore(paramsNoCache(), t.TempDir())
+	require.NoError(t, err)
+	cached, err := s.WithCache("shrex", 2)
+	require.NoError(t, err)
+	const height = 42
+	square, roots := randomEDS(t)
+	require.NoError(t, s.PutODSQ4(ctx, roots, height, square))
+
+	var group errgroup.Group
+	for range 16 {
+		group.Go(func() error {
+			acc, err := cached.GetByHeight(ctx, height)
+			if err != nil {
+				return err
+			}
+			return acc.Close()
+		})
+	}
+	require.NoError(t, group.Wait())
+	require.True(t, cached.combinedCache.Second().Has(height))
+	require.NoError(t, s.Stop(ctx))
+	require.False(t, cached.combinedCache.Second().Has(height))
 }

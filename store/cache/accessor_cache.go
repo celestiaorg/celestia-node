@@ -142,6 +142,12 @@ func (bc *AccessorCache) GetOrLoad(
 	return rc, nil
 }
 
+// Purge evicts all entries. The eviction callback closes them asynchronously
+// after outstanding readers release their references.
+func (bc *AccessorCache) Purge() {
+	bc.cache.Purge()
+}
+
 // Remove removes the Accessor for a given uint64 from the cache.
 func (bc *AccessorCache) Remove(height uint64) error {
 	lk := bc.getLock(height)

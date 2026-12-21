@@ -239,3 +239,40 @@ func TestStreamedResponseReadFailure(t *testing.T) {
 	require.ErrorIs(t, err, ErrInternalServer)
 	require.NotErrorIs(t, err, ErrInvalidResponse)
 }
+
+func TestExchange_CachedSamples(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	params := store.DefaultParameters()
+	params.RecentBlocksCacheSize = 0
+	s, err := store.NewStore(params, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, s.Stop(context.Background())) })
+	cached, err := s.WithCache("shrex", 2)
+	require.NoError(t, err)
+	hosts := createMocknet(t, 2)
+	client, err := NewClient(DefaultClientParameters(), hosts[0])
+	require.NoError(t, err)
+	server, err := NewServer(DefaultServerParameters(), hosts[1], cached)
+	require.NoError(t, err)
+	require.NoError(t, server.Start(ctx))
+	t.Cleanup(func() { require.NoError(t, server.Stop(context.Background())) })
+
+	const height = 42
+	square := edstest.RandEDS(t, 4)
+	roots, err := share.NewAxisRoots(square)
+	require.NoError(t, err)
+	require.NoError(t, s.PutODSQ4(ctx, roots, height, square))
+	id, err := shwap.NewSampleID(height, shwap.SampleCoords{Row: 0, Col: 1}, int(square.Width()))
+	require.NoError(t, err)
+	for range 2 {
+		var sample shwap.Sample
+		_, _, err = client.Get(ctx, &id, &sample, hosts[1].ID())
+		require.NoError(t, err)
+		require.NoError(t, sample.Verify(roots, 0, 1))
+	}
+
+	require.NoError(t, s.RemoveODSQ4(ctx, height, share.DataHash(roots.Hash())))
+	_, _, err = client.Get(ctx, &id, &shwap.Sample{}, hosts[1].ID())
+	require.ErrorIs(t, err, ErrNotFound)
+}
