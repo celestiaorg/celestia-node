@@ -2,8 +2,10 @@ package shrex
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/host"
@@ -13,11 +15,13 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
-	"github.com/celestiaorg/go-libp2p-messenger/serde"
-
 	"github.com/celestiaorg/celestia-node/libs/utils"
 	shrexpb "github.com/celestiaorg/celestia-node/share/shwap/p2p/shrex/pb"
 )
+
+// maxStatusSize bounds the status frame of a response. A status holds one enum
+// field, so a few bytes suffice; the rest leaves room for new fields.
+const maxStatusSize = 1024
 
 // streamOpenTimeout bounds dialing a peer to a healthy timeout.
 var streamOpenTimeout = 5 * time.Second
@@ -131,7 +135,7 @@ func (c *Client) doRequest(
 	}
 
 	var statusResp shrexpb.Response
-	statusLength, err := serde.Read(stream, &statusResp)
+	statusLength, err := readStatus(stream, &statusResp)
 	if err != nil {
 		if isInternalServerError(err) {
 			return int64(statusLength), 0, statusInternalErr, ErrInternalServer
@@ -202,4 +206,39 @@ func (c *Client) setStreamDeadlines(ctx context.Context, logger *zap.SugaredLogg
 			logger.Debugw("set write deadline", "err", err)
 		}
 	}
+}
+
+// readStatus reads the length-delimited status of a response. Unlike serde.Read,
+// it checks the declared length against maxStatusSize before it allocates.
+func readStatus(stream io.Reader, resp *shrexpb.Response) (int, error) {
+	br := &countingByteReader{r: stream}
+	size, err := binary.ReadUvarint(br)
+	if err != nil {
+		return br.n, err
+	}
+	if size > maxStatusSize {
+		return br.n, fmt.Errorf("status of %d bytes exceeds %d bytes", size, maxStatusSize)
+	}
+	buf := make([]byte, size)
+	n, err := io.ReadFull(stream, buf)
+	if err != nil {
+		return br.n + n, err
+	}
+	return br.n + n, resp.Unmarshal(buf)
+}
+
+// countingByteReader reads one byte at a time, so it never reads past the
+// length prefix, and counts the bytes read.
+type countingByteReader struct {
+	r   io.Reader
+	n   int
+	buf [1]byte
+}
+
+func (c *countingByteReader) ReadByte() (byte, error) {
+	if _, err := io.ReadFull(c.r, c.buf[:]); err != nil {
+		return 0, err
+	}
+	c.n++
+	return c.buf[0], nil
 }

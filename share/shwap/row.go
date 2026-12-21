@@ -67,6 +67,9 @@ func RowFromProto(r *pb.Row) (Row, error) {
 	if r == nil {
 		return Row{}, fmt.Errorf("received nil Row")
 	}
+	if n := len(r.GetSharesHalf()); n > share.MaxSquareSize {
+		return Row{}, fmt.Errorf("half row has %d shares, more than %d", n, share.MaxSquareSize)
+	}
 	shrs, err := SharesFromProto(r.GetSharesHalf())
 	if err != nil {
 		return Row{}, err
