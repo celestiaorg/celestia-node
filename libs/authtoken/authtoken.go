@@ -19,10 +19,15 @@ func ExtractSignedPermissions(verifier jwt.Verifier, token string) ([]auth.Permi
 	if err != nil {
 		return nil, err
 	}
-	return extractPermissions(tk)
+	p, err := extractPayload(tk)
+	if err != nil {
+		return nil, err
+	}
+	return p.Allow, nil
 }
 
-func extractPermissions(tk *jwt.Token) ([]auth.Permission, error) {
+// extractPayload returns the claims of an unexpired token.
+func extractPayload(tk *jwt.Token) (*perms.JWTPayload, error) {
 	p := new(perms.JWTPayload)
 
 	if err := json.Unmarshal(tk.Claims(), p); err != nil {
@@ -31,7 +36,7 @@ func extractPermissions(tk *jwt.Token) ([]auth.Permission, error) {
 	if !p.ExpiresAt.IsZero() && p.ExpiresAt.Before(time.Now().UTC()) {
 		return nil, fmt.Errorf("token expired %s ago", time.Since(p.ExpiresAt))
 	}
-	return p.Allow, nil
+	return p, nil
 }
 
 // NewSignedJWT returns a signed JWT token with the passed permissions and signer.

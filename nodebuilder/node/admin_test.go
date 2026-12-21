@@ -100,6 +100,42 @@ func TestAuthRevokeRPC(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestAuthExpiryClosesWebSocket(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	key := []byte("test-secret-key-for-jwt-signing-32")
+	signer, err := jwt.NewSignerHS(jwt.HS256, key)
+	require.NoError(t, err)
+	jwtVerifier, err := jwt.NewVerifierHS(jwt.HS256, key)
+	require.NoError(t, err)
+	verifier := authtoken.NewVerifier(jwtVerifier, ds_sync.MutexWrap(datastore.NewMapDatastore()))
+	module := newModule(Light, signer, verifier)
+	server := rpc.NewServer("127.0.0.1", "0", false, rpc.CORSConfig{}, rpc.TLSConfig{},
+		rpc.RateLimitConfig{}, signer, verifier)
+	server.RegisterService("test", revocationSubscription{}, &revocationSubscriptionAPI{})
+	require.NoError(t, server.Start(ctx))
+	t.Cleanup(func() { require.NoError(t, server.Stop(context.Background())) })
+
+	token, err := module.AuthNewWithExpiry(ctx, perms.ReadPerms, time.Second)
+	require.NoError(t, err)
+	var subscription struct {
+		Updates func(context.Context) (<-chan int, error)
+	}
+	closer, err := jsonrpc.NewClient(ctx, "ws://"+server.ListenAddr()+"?token="+token,
+		"test", &subscription, nil)
+	require.NoError(t, err)
+	t.Cleanup(closer)
+	updates, err := subscription.Updates(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, <-updates)
+	select {
+	case _, ok := <-updates:
+		require.False(t, ok, "expiry must close the existing subscription")
+	case <-ctx.Done():
+		t.Fatal("subscription remained open after the token expired")
+	}
+}
+
 type revocationSubscription struct{}
 
 func (revocationSubscription) Updates(ctx context.Context) (<-chan int, error) {
