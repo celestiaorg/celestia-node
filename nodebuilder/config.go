@@ -5,9 +5,9 @@ import (
 	"io"
 	"os"
 
+	"dario.cat/mergo"
 	"github.com/BurntSushi/toml"
 	"github.com/gofrs/flock"
-	"github.com/imdario/mergo"
 
 	"github.com/celestiaorg/celestia-node/nodebuilder/core"
 	"github.com/celestiaorg/celestia-node/nodebuilder/das"
