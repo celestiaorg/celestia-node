@@ -13,11 +13,64 @@ func resourceManager(params resourceManagerParams) (network.ResourceManager, err
 	return rcmgr.NewResourceManager(rcmgr.NewFixedLimiter(params.Limits), params.Opts...)
 }
 
+// maxConnsPerIP mirrors the default per-subnet connection limit of the libp2p
+// resource manager: one IPv4 address (/32) or IPv6 /56 prefix may hold this many
+// connections at once, so it may act as this many peers.
+const maxConnsPerIP = 8
+
+// Bridge inbound stream limits. They keep these invariants:
+//   - The transient inbound limit is larger than the inbound limit of all the
+//     peers that one source IP may hold (maxConnsPerIP).
+//   - The system inbound limit is larger than the transient inbound limit.
+//   - The per-peer inbound limit stays above what one honest peer uses.
+const (
+	// bridgePeerStreamsInbound caps the inbound streams of one peer. It stays
+	// above what one honest peer can use: the shrex per-peer service limit
+	// plus the default per-peer protocol limit that header-ex uses.
+	bridgePeerStreamsInbound = 512
+	// bridgePeerStreamsInboundIncrease is added per 1 GiB of memory given to
+	// libp2p (1/8 of the host RAM).
+	bridgePeerStreamsInboundIncrease = 16
+	// bridgeTransientHeadroom is the part of the transient inbound limit that
+	// stays free when the peers behind one source IP use their full limit.
+	bridgeTransientHeadroom = 512
+	// bridgeSystemToTransientRatio keeps room in the system scope for
+	// negotiated streams when the transient scope is full.
+	bridgeSystemToTransientRatio = 2
+)
+
+// setBridgeStreamLimits applies the bridge inbound stream limits to limits.
+func setBridgeStreamLimits(limits *rcmgr.ScalingLimitConfig) {
+	limits.PeerBaseLimit.StreamsInbound = bridgePeerStreamsInbound
+	limits.PeerLimitIncrease.StreamsInbound = bridgePeerStreamsInboundIncrease
+
+	transient := &limits.TransientBaseLimit
+	transient.StreamsInbound = maxConnsPerIP*bridgePeerStreamsInbound + bridgeTransientHeadroom
+	transient.Streams = transient.StreamsInbound + transient.StreamsOutbound
+	transientInc := &limits.TransientLimitIncrease
+	transientInc.StreamsInbound = (maxConnsPerIP + 1) * bridgePeerStreamsInboundIncrease
+	transientInc.Streams = transientInc.StreamsInbound + transientInc.StreamsOutbound
+
+	system := &limits.SystemBaseLimit
+	system.StreamsInbound = max(system.StreamsInbound, bridgeSystemToTransientRatio*transient.StreamsInbound)
+	system.Streams = max(system.Streams, system.StreamsInbound+system.StreamsOutbound)
+	systemInc := &limits.SystemLimitIncrease
+	systemInc.StreamsInbound = max(systemInc.StreamsInbound, bridgeSystemToTransientRatio*transientInc.StreamsInbound)
+	systemInc.Streams = max(systemInc.Streams, systemInc.StreamsInbound+systemInc.StreamsOutbound)
+}
+
 // bridgeResources returns resource manager limits for bridge nodes.
 // instead of infinite limits, it uses auto-scaled defaults derived from available
 // system resources, augmented with explicit service-level and per-protocol limits
 // for the shrex protocol to prevent resource exhaustion attacks.
 func bridgeResources(cfg *Config, network Network) rcmgr.ConcreteLimitConfig {
+	limits := bridgeScalingLimits(cfg, network)
+	return limits.AutoScale()
+}
+
+// bridgeScalingLimits returns the bridge limits before they are scaled to the
+// host's memory and file descriptors.
+func bridgeScalingLimits(cfg *Config, network Network) rcmgr.ScalingLimitConfig {
 	limits := rcmgr.DefaultLimits
 	libp2p.SetDefaultServiceLimits(&limits)
 	shrex.SetResourceLimits(&limits, network.String())
@@ -26,7 +79,8 @@ func bridgeResources(cfg *Config, network Network) rcmgr.ConcreteLimitConfig {
 	limits.SystemBaseLimit.Conns = cfg.ConnManager.High
 	limits.SystemBaseLimit.ConnsInbound = cfg.ConnManager.High
 	limits.SystemBaseLimit.ConnsOutbound = cfg.ConnManager.High
-	return limits.AutoScale()
+	setBridgeStreamLimits(&limits)
+	return limits
 }
 
 func autoscaleResources() rcmgr.ConcreteLimitConfig {
