@@ -233,10 +233,10 @@ func TestServer_AuthMiddleware(t *testing.T) {
 			expectedCode: http.StatusOK,
 		},
 		{
-			name:         "Auth enabled - no token (read-only access)",
+			name:         "Auth enabled - no token",
 			authDisabled: false,
 			token:        "",
-			expectedCode: http.StatusOK,
+			expectedCode: http.StatusUnauthorized,
 		},
 	}
 
@@ -308,9 +308,12 @@ func TestServer_LimitsMultipartBodyBeforeAuth(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
-	handler.ServeHTTP(httptest.NewRecorder(), req)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
 
-	require.True(t, handlerCalled)
+	// The body holds no token, so the request is rejected after the body is parsed.
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+	require.False(t, handlerCalled)
 	// The server may read slightly past the limit to detect the overflow.
 	const overflowDetectionSlack = 1024
 	assert.LessOrEqual(t, body.bytesRead, maxRequestSize+overflowDetectionSlack)
@@ -649,4 +652,38 @@ func createValidToken(t *testing.T, signer jwt.Signer, permissions []auth.Permis
 	token, err := perms.NewTokenWithTTL(signer, permissions, time.Hour)
 	require.NoError(t, err)
 	return string(token)
+}
+
+// TestServer_RejectsUnauthenticatedWebSocketUpgrade checks that, with auth
+// enabled, a WebSocket upgrade without a token is rejected before it is
+// upgraded. An upgraded connection holds a connection slot and a request slot
+// until it closes, so unauthenticated upgrades could otherwise fill both.
+func TestServer_RejectsUnauthenticatedWebSocketUpgrade(t *testing.T) {
+	signer, verifier := createTestJWT(t)
+	server := NewServer("localhost", "0", false, CORSConfig{}, TLSConfig{}, RateLimitConfig{}, signer, verifier)
+	ctx := context.Background()
+	require.NoError(t, server.Start(ctx))
+	t.Cleanup(func() { _ = server.Stop(ctx) })
+
+	upgrade := func(token string) int {
+		conn, err := net.Dial("tcp", server.ListenAddr())
+		require.NoError(t, err)
+		defer conn.Close()
+		req := "GET / HTTP/1.1\r\nHost: localhost\r\n" +
+			"Upgrade: websocket\r\nConnection: Upgrade\r\n" +
+			"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+		if token != "" {
+			req += "Authorization: Bearer " + token + "\r\n"
+		}
+		_, err = conn.Write([]byte(req + "\r\n"))
+		require.NoError(t, err)
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		require.NoError(t, err)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	assert.Equal(t, http.StatusUnauthorized, upgrade(""))
+	assert.Equal(t, http.StatusSwitchingProtocols, upgrade(createValidToken(t, signer, perms.ReadPerms)))
 }
