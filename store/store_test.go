@@ -554,9 +554,3 @@ type putFunc func(
 	height uint64,
 	square *rsmt2d.ExtendedDataSquare,
 ) error
-
-func paramsNoCache() *Parameters {
-	params := DefaultParameters()
-	params.RecentBlocksCacheSize = 0
-	return params
-}
