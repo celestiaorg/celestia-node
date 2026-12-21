@@ -12,10 +12,10 @@ import (
 
 	"github.com/grafana/pyroscope-go"
 	logging "github.com/ipfs/go-log/v2"
-	"github.com/mitchellh/go-homedir"
 	"github.com/spf13/cobra"
 
 	"github.com/celestiaorg/celestia-node/libs/edssser"
+	"github.com/celestiaorg/celestia-node/libs/utils"
 	"github.com/celestiaorg/celestia-node/nodebuilder"
 	"github.com/celestiaorg/celestia-node/nodebuilder/node"
 )
@@ -39,13 +39,8 @@ func init() {
 	edsStoreCmd.AddCommand(edsStoreStress)
 
 	defaultPath := "~/.edssser"
-	path, err := homedir.Expand(defaultPath)
-	if err != nil {
-		panic(err)
-	}
-
 	pathFlagUsage := fmt.Sprintf("Directory path to use for stress test. Uses %s by default.", defaultPath)
-	edsStoreStress.Flags().String(edsStorePathFlag, path, pathFlagUsage)
+	edsStoreStress.Flags().String(edsStorePathFlag, defaultPath, pathFlagUsage)
 	edsStoreStress.Flags().String(pyroscopeEndpointFlag, "",
 		"Pyroscope address. If no address provided, pyroscope will be disabled")
 	edsStoreStress.Flags().Int(edsWritesFlag, math.MaxInt, "Total EDS writes to make. MaxInt by default.")
@@ -95,6 +90,10 @@ var edsStoreStress = &cobra.Command{
 		}
 
 		path, _ := cmd.Flags().GetString(edsStorePathFlag)
+		path, err = utils.ExpandHome(path)
+		if err != nil {
+			return err
+		}
 		fmt.Printf("using %s\n", path)
 
 		freshStart, _ := cmd.Flags().GetBool(edsFreshStartFlag)
