@@ -133,16 +133,87 @@ func (r *GetRangeResult) Verify(dataRoot []byte) error {
 			return fmt.Errorf("share %d namespace does not match the proof namespace", i)
 		}
 	}
+	if err := r.validateLayout(); err != nil {
+		return err
+	}
 	return r.Proof.Validate(dataRoot)
+}
+
+// validateLayout checks that the proof proves one contiguous range of shares in
+// consecutive rows of the original data square. ShareProof.Validate in recent
+// celestia-core versions does the same checks, but a module that imports this
+// package picks its own celestia-core version, so they are repeated here.
+func (r *GetRangeResult) validateLayout() error {
+	rp := r.Proof.RowProof
+	if len(rp.Proofs) == 0 {
+		return errors.New("proof has no rows")
+	}
+	if len(rp.Proofs) != len(rp.RowRoots) || len(rp.Proofs) != len(r.Proof.ShareProofs) {
+		return fmt.Errorf("proof has %d row proofs, %d row roots and %d share proofs",
+			len(rp.Proofs), len(rp.RowRoots), len(r.Proof.ShareProofs))
+	}
+	if rp.EndRow < rp.StartRow || uint64(rp.EndRow-rp.StartRow)+1 != uint64(len(rp.Proofs)) {
+		return fmt.Errorf("proof rows [%d, %d] do not match its %d row proofs", rp.StartRow, rp.EndRow, len(rp.Proofs))
+	}
+	if rp.Proofs[0] == nil {
+		return errors.New("nil row proof 0")
+	}
+	// The data root commits to the 2 * odsSize row roots and the 2 * odsSize
+	// column roots of the extended data square.
+	total := rp.Proofs[0].Total
+	if total < 4 || total&(total-1) != 0 {
+		return fmt.Errorf("invalid row proof total %d", total)
+	}
+	odsSize := total / 4
+	for i, prf := range rp.Proofs {
+		if prf == nil {
+			return fmt.Errorf("nil row proof %d", i)
+		}
+		if prf.Total != total {
+			return fmt.Errorf("row proof %d has total %d, want %d", i, prf.Total, total)
+		}
+		if want := int64(rp.StartRow) + int64(i); prf.Index != want {
+			return fmt.Errorf("row proof %d has index %d, want %d", i, prf.Index, want)
+		}
+		if prf.Index >= odsSize {
+			return fmt.Errorf("row %d is outside the original data square of width %d", prf.Index, odsSize)
+		}
+	}
+
+	last := len(r.Proof.ShareProofs) - 1
+	shares := int64(0)
+	for i, prf := range r.Proof.ShareProofs {
+		if prf == nil {
+			return fmt.Errorf("nil share proof %d", i)
+		}
+		start, end := int64(prf.Start), int64(prf.End)
+		if start < 0 || end > odsSize || start >= end {
+			return fmt.Errorf("share proof %d has invalid range [%d, %d)", i, start, end)
+		}
+		if i > 0 && start != 0 {
+			return fmt.Errorf("share proof %d must start at the start of its row, got %d", i, start)
+		}
+		if i < last && end != odsSize {
+			return fmt.Errorf("share proof %d must end at the end of its row %d, got %d", i, odsSize, end)
+		}
+		shares += end - start
+	}
+	if shares != int64(len(r.Shares)) {
+		return fmt.Errorf("share proofs cover %d shares, got %d", shares, len(r.Shares))
+	}
+	return nil
 }
 
 // VerifyRange verifies the data like Verify and checks that it is exactly the
 // [start, end) range of the original data square.
 func (r *GetRangeResult) VerifyRange(dataRoot []byte, start, end int) error {
+	if start < 0 || start >= end {
+		return fmt.Errorf("invalid range [%d, %d)", start, end)
+	}
 	if err := r.Verify(dataRoot); err != nil {
 		return err
 	}
-	// Verify checked that the proofs are non-nil and bound to the square.
+	// Verify checked the layout of the proofs and bound them to the square.
 	width := int(r.Proof.RowProof.Proofs[0].Total / 4)
 	first, last := r.Proof.ShareProofs[0], r.Proof.ShareProofs[len(r.Proof.ShareProofs)-1]
 	provenStart := int(r.Proof.RowProof.StartRow)*width + int(first.Start)
