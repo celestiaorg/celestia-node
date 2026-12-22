@@ -12,9 +12,14 @@ var ErrInvalidIP = errors.New("invalid IP address or hostname given")
 
 // NormalizeAddress extracts the host and port, removing unsupported schemes.
 func NormalizeAddress(addr string) string {
-	addr = strings.TrimPrefix(addr, "http://")
-	addr = strings.TrimPrefix(addr, "https://")
-	addr = strings.TrimPrefix(addr, "tcp://")
+	addr = strings.TrimSpace(addr)
+	lower := strings.ToLower(addr)
+	for _, scheme := range []string{"http://", "https://", "tcp://"} {
+		if strings.HasPrefix(lower, scheme) {
+			addr = addr[len(scheme):]
+			break
+		}
+	}
 	addr = strings.TrimSuffix(addr, "/")
 	return addr
 }
