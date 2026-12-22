@@ -86,7 +86,7 @@ jobs:
           - {package: share, target: FuzzRowsWithNamespace, priority: 3}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -104,7 +104,25 @@ jobs:
           key: fuzz-v1-${{ runner.os }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: fuzz-v1-${{ runner.os }}-${{ matrix.target }}-
 
+      # Fetch modules and compile the test binary before fuzzing, with
+      # retries. A module proxy error is not a crash: in the Fuzz step it
+      # would show as FAIL and file a Linear issue. Compile output holds no
+      # fuzz input, so it can stay in the public log.
+      - name: Build test binary
+        env:
+          FUZZ_PACKAGE: ./${{ matrix.package }}
+        run: |
+          for attempt in 1 2 3; do
+            if go test -c -o /dev/null "$FUZZ_PACKAGE"; then
+              exit 0
+            fi
+            echo "::warning::build attempt $attempt failed; retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
+
       - name: Fuzz
+        id: fuzz
         env:
           FUZZ_PACKAGE: ./${{ matrix.package }}
           FUZZ_TARGET: ${{ matrix.target }}
@@ -159,7 +177,7 @@ jobs:
       # failed: the job still fails, notify-protocol-ci.yml reports it, and a
       # maintainer reproduces it privately with `make fuzz`.
       - name: File Linear issue for failing target
-        if: ${{ failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.HAS_LINEAR_API_KEY == 'true' }}
+        if: ${{ failure() && steps.fuzz.outcome == 'failure' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.HAS_LINEAR_API_KEY == 'true' }}
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
           LINEAR_TEAM_KEY: PROTOCO
@@ -171,5 +189,5 @@ jobs:
         run: python3 .github/scripts/report-fuzz-failures.py
 
       - name: Note missing Linear secret
-        if: ${{ failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.HAS_LINEAR_API_KEY != 'true' }}
+        if: ${{ failure() && steps.fuzz.outcome == 'failure' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.HAS_LINEAR_API_KEY != 'true' }}
         run: echo "::warning::LINEAR_API_KEY is not configured, so no Linear issue was filed; reproduce the failure locally."

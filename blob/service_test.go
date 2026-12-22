@@ -15,11 +15,11 @@ import (
 	"time"
 
 	tmrand "github.com/cometbft/cometbft/libs/rand"
-	"github.com/golang/mock/gomock"
 	ds "github.com/ipfs/go-datastore"
 	ds_sync "github.com/ipfs/go-datastore/sync"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	"github.com/celestiaorg/celestia-app/v11/pkg/wrapper"
 	"github.com/celestiaorg/go-header/store"
@@ -764,9 +764,9 @@ func TestService_Subscribe_MultipleNamespaces(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
 	t.Cleanup(cancel)
 
-	libBlobs1, err := libshare.GenerateV0Blobs([]int{100, 100}, true)
+	libBlobs1, err := libshare.GenerateV0Blobs([]int{64, 64}, true)
 	require.NoError(t, err)
-	libBlobs2, err := libshare.GenerateV0Blobs([]int{100, 100}, true)
+	libBlobs2, err := libshare.GenerateV0Blobs([]int{64, 64}, true)
 	for i := range libBlobs2 {
 		// if we don't do this, libBlobs1 and libBlobs2 will share a NS
 		libBlobs2[i].Namespace().ID()[len(libBlobs2[i].Namespace().ID())-1] = 0xDE

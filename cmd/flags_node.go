@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/mitchellh/go-homedir"
 	"github.com/spf13/cobra"
 	flag "github.com/spf13/pflag"
 
+	"github.com/celestiaorg/celestia-node/libs/utils"
 	"github.com/celestiaorg/celestia-node/nodebuilder"
 	"github.com/celestiaorg/celestia-node/nodebuilder/p2p"
 )
@@ -61,7 +61,7 @@ func ParseNodeFlags(ctx context.Context, cmd *cobra.Command, network p2p.Network
 	} else {
 		// check if config already exists at the store path and load it
 		path := StorePath(ctx)
-		expanded, err := homedir.Expand(filepath.Clean(path))
+		expanded, err := utils.ExpandHome(filepath.Clean(path))
 		if err != nil {
 			return ctx, err
 		}

@@ -15,6 +15,7 @@ import (
 
 	libshare "github.com/celestiaorg/go-square/v4/share"
 
+	"github.com/celestiaorg/celestia-node/share"
 	"github.com/celestiaorg/celestia-node/share/eds"
 	"github.com/celestiaorg/celestia-node/share/eds/edstest"
 	"github.com/celestiaorg/celestia-node/share/shwap"
@@ -83,6 +84,44 @@ func TestRangeNamespaceData(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A range that covers shares of more than one namespace is not supported.
+// Both accessors must reject it with ErrRangeMultipleNamespaces, so callers
+// can tell an invalid request from missing data.
+func TestRangeNamespaceDataMultipleNamespaces(t *testing.T) {
+	const odsSize = 8
+	// RandEDS gives every share its own namespace.
+	square := edstest.RandEDS(t, odsSize)
+	extended := &eds.Rsmt2D{ExtendedDataSquare: square}
+	roots, err := share.NewAxisRoots(square)
+	require.NoError(t, err)
+
+	path := t.TempDir() + "/" + strconv.Itoa(rand.Intn(1000))
+	require.NoError(t, file.CreateODS(path, roots, square))
+	ods, err := file.OpenODS(path)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, ods.Close())
+	})
+
+	ranges := map[string][2]int{
+		"same row":    {0, 2},
+		"across rows": {odsSize - 1, odsSize + 1},
+		"full rows":   {0, 2 * odsSize},
+	}
+	for name, rng := range ranges {
+		t.Run("EDS/"+name, func(t *testing.T) {
+			_, err := extended.RangeNamespaceData(context.Background(), rng[0], rng[1])
+			require.ErrorIs(t, err, shwap.ErrRangeMultipleNamespaces)
+			require.ErrorIs(t, err, shwap.ErrInvalidID)
+		})
+		t.Run("ODS/"+name, func(t *testing.T) {
+			_, err := ods.RangeNamespaceData(context.Background(), rng[0], rng[1])
+			require.ErrorIs(t, err, shwap.ErrRangeMultipleNamespaces)
+			require.ErrorIs(t, err, shwap.ErrInvalidID)
+		})
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/benbjohnson/clock"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
@@ -13,8 +12,7 @@ import (
 type timedQueue struct {
 	items   []item
 	ttl     time.Duration
-	clock   clock.Clock
-	after   *clock.Timer
+	after   *time.Timer
 	onTimer func()
 }
 
@@ -26,7 +24,6 @@ type item struct {
 func newTimedQueue(ttl time.Duration, onTimer func()) *timedQueue {
 	return &timedQueue{
 		items:   make([]item, 0),
-		clock:   clock.New(),
 		ttl:     ttl,
 		onTimer: onTimer,
 	}
@@ -36,7 +33,7 @@ func newTimedQueue(ttl time.Duration, onTimer func()) *timedQueue {
 func (q *timedQueue) releaseExpired(onPop func(peer.ID)) {
 	n := 0
 	for _, next := range q.items {
-		if q.clock.Since(next.createdAt) < q.ttl {
+		if time.Since(next.createdAt) < q.ttl {
 			break
 		}
 		onPop(next.ID)
@@ -49,7 +46,7 @@ func (q *timedQueue) releaseExpired(onPop func(peer.ID)) {
 func (q *timedQueue) push(peerID peer.ID) {
 	q.items = append(q.items, item{
 		ID:        peerID,
-		createdAt: q.clock.Now(),
+		createdAt: time.Now(),
 	})
 	if len(q.items) == 1 {
 		q.schedule()
@@ -74,7 +71,7 @@ func (q *timedQueue) schedule() {
 		q.after = nil
 	}
 	if len(q.items) > 0 {
-		q.after = q.clock.AfterFunc(q.ttl-q.clock.Since(q.items[0].createdAt), q.onTimer)
+		q.after = time.AfterFunc(q.ttl-time.Since(q.items[0].createdAt), q.onTimer)
 	}
 }
 

@@ -199,6 +199,13 @@ func cascadeGetters[V any](
 		log.Debugw("cascade: getter failed", "getter_idx", i, "error", err)
 		span.RecordError(err, trace.WithAttributes(attribute.Int("getter_idx", i)))
 
+		if errors.Is(err, shwap.ErrInvalidID) {
+			// short circuit if the request is invalid: every getter rejects it the same
+			// way, and a network getter would wait on peers until the deadline.
+			utils.SetStatusAndEnd(span, err)
+			return zero, err
+		}
+
 		var byzantineErr *byzantine.ErrByzantine
 		if errors.As(err, &byzantineErr) {
 			// short circuit if byzantine data was detected: the square is provably
