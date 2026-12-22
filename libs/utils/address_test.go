@@ -114,3 +114,16 @@ func TestNormalizeGRPCAddress(t *testing.T) {
 		})
 	}
 }
+
+func TestSanitizeAddrUppercaseSchemeAndWhitespace(t *testing.T) {
+	got, err := SanitizeAddr("HTTP://celestia.org")
+	require.NoError(t, err)
+	require.Equal(t, "celestia.org", got)
+
+	got, err = SanitizeAddr("  https://192.168.42.42:5050/  ")
+	require.NoError(t, err)
+	require.Equal(t, "192.168.42.42", got)
+
+	_, err = SanitizeAddr("   ")
+	require.ErrorIs(t, err, ErrInvalidIP)
+}
