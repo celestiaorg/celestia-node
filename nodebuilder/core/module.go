@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 
 	"go.uber.org/fx"
 
@@ -37,6 +38,12 @@ func ConstructModule(tp node.Type, cfg *Config, options ...fx.Option) fx.Option 
 	case node.Light:
 		return fx.Module("core", baseComponents)
 	case node.Bridge:
+		if !cfg.IsEndpointConfigured() {
+			return fx.Error(errors.New(
+				"cannot run bridge node without a core connection, no core IP address specified; " +
+					"set it with --core.ip or Core.IP in the config",
+			))
+		}
 		return fx.Module("core",
 			baseComponents,
 			fx.Provide(core.NewBlockFetcher),

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
@@ -37,4 +38,14 @@ func TestBridge_WithMockedCoreClient(t *testing.T) {
 
 	err = node.Stop(ctx)
 	require.NoError(t, err)
+}
+
+// TestBridge_NoCoreEndpoint ensures that a bridge node without a core endpoint
+// fails on construction instead of waiting for the startup timeout.
+func TestBridge_NoCoreEndpoint(t *testing.T) {
+	store := MockStore(t, DefaultConfig(node.Bridge))
+
+	_, err := New(node.Bridge, p2p.Private, store, fx.Replace(node.StorePath(t.TempDir())))
+	require.EqualError(t, err, "cannot run bridge node without a core connection, no core IP address specified; "+
+		"set it with --core.ip or Core.IP in the config")
 }
