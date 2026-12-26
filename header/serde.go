@@ -2,6 +2,7 @@ package header
 
 import (
 	core "github.com/cometbft/cometbft/types"
+	lru "github.com/hashicorp/golang-lru/v2"
 	pb "github.com/libp2p/go-libp2p-pubsub/pb"
 	"golang.org/x/crypto/blake2b"
 
@@ -64,35 +65,35 @@ func UnmarshalExtendedHeader(data []byte) (*ExtendedHeader, error) {
 	return out, nil
 }
 
-// unmarhsalCommit exists to assist the MsgID function in generating a unique
-// message ID without the additional allocations that the full
-// UnmarshalExtendedHeader would cause.
-func unmarshalCommit(data []byte) (*core.Commit, error) {
-	in := &header_pb.ExtendedHeader{}
-	err := in.Unmarshal(data)
-	if err != nil {
-		return nil, err
+// msgIDCacheSize bounds the number of messages whose ID [MsgID] remembers. It
+// holds the variants of a header that Bridge Nodes gossip at a few heights.
+const msgIDCacheSize = 512
+
+// msgIDs maps the hash of a message's data to its ID, so that only the first
+// copy of a message is validated.
+var msgIDs, _ = lru.New[[blake2b.Size256]byte, string](msgIDCacheSize)
+
+// MsgID computes an id for a pubsub message. Only a valid header gets an id
+// that comes from its block ID. Any other message gets the hash of its data.
+func MsgID(pmsg *pb.Message) string {
+	hash := blake2b.Sum256(pmsg.GetData())
+	if id, ok := msgIDs.Get(hash); ok {
+		return id
 	}
 
-	return core.CommitFromProto(in.Commit)
+	id := string(hash[:])
+	// There is nothing we can do about an error, and it will be anyway caught during validation.
+	// We also *have* to return some ID for the msg, so give the hash of even faulty msg
+	eh, err := UnmarshalExtendedHeader(pmsg.GetData())
+	if err == nil && eh.Validate() == nil {
+		id = blockMsgID(eh)
+	}
+	msgIDs.Add(hash, id)
+	return id
 }
 
-// MsgID computes an id for a pubsub message
-// TODO(@Wondertan): This cause additional allocations per each recvd message in the topic
-// TODO(@renaynay): We will still allocate now but we're minimizing surface only to Commit
-func MsgID(pmsg *pb.Message) string {
-	mID := func(data []byte) string {
-		hash := blake2b.Sum256(data)
-		return string(hash[:])
-	}
-
-	commit, err := unmarshalCommit(pmsg.GetData())
-	if commit == nil || err != nil {
-		// There is nothing we can do about the error, and it will be anyway caught during validation.
-		// We also *have* to return some ID for the msg, so give the hash of even faulty msg
-		return mID(pmsg.GetData())
-	}
-
+// blockMsgID is the id of the message that gossips the given valid header.
+func blockMsgID(eh *ExtendedHeader) string {
 	// IMPORTANT NOTE:
 	// Due to the nature of the Tendermint consensus, validators don't necessarily collect commit
 	// signatures from the entire validator set, but only the minimum required amount of them (>2/3 of
@@ -104,5 +105,5 @@ func MsgID(pmsg *pb.Message) string {
 	//
 	// To solve the nondeterminism problem above, we don't compute msg id on message body and take
 	// the actual header hash as an id.
-	return commit.BlockID.String()
+	return eh.Commit.BlockID.String()
 }
