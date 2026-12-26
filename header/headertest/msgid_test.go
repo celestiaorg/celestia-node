@@ -3,11 +3,10 @@ package headertest
 import (
 	"testing"
 
+	core "github.com/cometbft/cometbft/types"
 	pubsub_pb "github.com/libp2p/go-libp2p-pubsub/pb"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/blake2b"
-
-	core "github.com/cometbft/cometbft/types"
 
 	"github.com/celestiaorg/celestia-node/header"
 	header_pb "github.com/celestiaorg/celestia-node/header/pb"
