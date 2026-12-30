@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/celestiaorg/celestia-node/share/eds"
 	"github.com/celestiaorg/celestia-node/store/cache"
@@ -35,6 +36,7 @@ func (s *Store) WithCache(name string, size int) (*CachedStore, error) {
 	}
 	// update parent store cache to allow it to read from both caches
 	s.cache = wrappedCache
+	s.fileCaches = append(s.fileCaches, newCache)
 	return &CachedStore{
 		store:         s,
 		combinedCache: wrappedCache,
@@ -49,6 +51,18 @@ func (cs *CachedStore) HasByHeight(ctx context.Context, height uint64) (bool, er
 
 // GetByHeight returns accessor for given height and puts it into cache.
 func (cs *CachedStore) GetByHeight(ctx context.Context, height uint64) (eds.AccessorStreamer, error) {
+	// Serialize opening and publishing a file with pruning of the same height.
+	lock := cs.store.stripLock.byHeight(height)
+	lock.RLock()
+	defer lock.RUnlock()
+
+	start := time.Now()
+	acc, err := cs.getByHeight(ctx, height)
+	cs.store.metrics.observeGet(ctx, time.Since(start), err != nil)
+	return acc, err
+}
+
+func (cs *CachedStore) getByHeight(ctx context.Context, height uint64) (eds.AccessorStreamer, error) {
 	acc, err := cs.combinedCache.First().Get(height)
 	if err == nil {
 		return acc, nil

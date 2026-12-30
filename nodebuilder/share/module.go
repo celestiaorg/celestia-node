@@ -131,11 +131,19 @@ func shrexServerComponents(cfg *Config) fx.Option {
 		fx.Provide(fx.Annotate(
 			func(
 				host host.Host,
-				store *store.Store,
+				s *store.Store,
 				network modp2p.Network,
 			) (*shrex.Server, error) {
 				cfg.ShrexServer.WithNetworkID(network.String())
-				return shrex.NewServer(cfg.ShrexServer, host, store)
+				var getter store.AccessorGetter = s
+				if cfg.ShrexCacheSize > 0 {
+					cached, err := s.WithCache("shrex", cfg.ShrexCacheSize)
+					if err != nil {
+						return nil, fmt.Errorf("creating shrex cache: %w", err)
+					}
+					getter = cached
+				}
+				return shrex.NewServer(cfg.ShrexServer, host, getter)
 			},
 			fx.OnStart(func(ctx context.Context, server *shrex.Server) error {
 				return server.Start(ctx)
