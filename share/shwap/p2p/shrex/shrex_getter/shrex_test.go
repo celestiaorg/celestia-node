@@ -616,6 +616,7 @@ type peerScoringTest struct {
 	connGater *conngater.BasicConnectionGater
 	header    *header.ExtendedHeader
 	expected  *rsmt2d.ExtendedDataSquare
+	namespace libshare.Namespace
 	fast      *observedStore
 	slow      *observedStore
 	fastHost  host.Host
@@ -635,7 +636,7 @@ func newPeerScoringTest(t *testing.T) *peerScoringTest {
 
 	st, err := newStore(t)
 	require.NoError(t, err)
-	expected, roots, _ := generateTestEDS(t)
+	expected, roots, namespace := generateTestEDS(t)
 	const height = 1
 	require.NoError(t, st.PutODSQ4(ctx, roots, height, expected))
 
@@ -679,6 +680,7 @@ func newPeerScoringTest(t *testing.T) *peerScoringTest {
 		connGater: connGater,
 		header:    extHeader,
 		expected:  expected,
+		namespace: namespace,
 		fast:      fast,
 		slow:      slow,
 		fastHost:  fastHost,

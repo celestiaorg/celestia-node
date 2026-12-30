@@ -138,6 +138,9 @@ func RowNamespaceDataFromProto(row *pb.RowNamespaceData) (RowNamespaceData, erro
 	if row == nil {
 		return RowNamespaceData{}, errors.New("pb row is nil")
 	}
+	if n := len(row.GetShares()); n > share.MaxSquareSize {
+		return RowNamespaceData{}, fmt.Errorf("row has %d shares, more than %d", n, share.MaxSquareSize)
+	}
 	shares, err := SharesFromProto(row.GetShares())
 	if err != nil {
 		return RowNamespaceData{}, err

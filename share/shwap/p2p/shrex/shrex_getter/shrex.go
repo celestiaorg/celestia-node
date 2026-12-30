@@ -134,7 +134,7 @@ func (sg *Getter) GetSamples(
 		)
 		errGroup.Go(func() error {
 			req := func(ctx context.Context, peer libpeer.ID) (int64, time.Duration, error) {
-				return sg.client.Get(ctx, &request, &samples[i], peer)
+				return sg.client.Get(ctx, &request, limitResponse(&samples[i], shwap.MaxSampleSize()), peer)
 			}
 			verify := func() error {
 				if samples[i].IsEmpty() {
@@ -189,7 +189,8 @@ func (sg *Getter) GetRow(ctx context.Context, header *header.ExtendedHeader, row
 	)
 
 	req := func(ctx context.Context, peer libpeer.ID) (int64, time.Duration, error) {
-		return sg.client.Get(ctx, &request, &response, peer)
+		limit := shwap.MaxRowSize(len(header.DAH.RowRoots) / 2)
+		return sg.client.Get(ctx, &request, limitResponse(&response, limit), peer)
 	}
 
 	verify := func() error {
@@ -295,7 +296,9 @@ func (sg *Getter) GetNamespaceData(
 	)
 
 	req := func(ctx context.Context, peer libpeer.ID) (int64, time.Duration, error) {
-		return sg.client.Get(ctx, &request, &response, peer)
+		// The server sends one RowNamespaceData for each row that may hold the namespace.
+		limit := len(rowIdxs) * shwap.MaxRowNamespaceDataSize(len(dah.RowRoots)/2)
+		return sg.client.Get(ctx, &request, limitResponse(&response, limit), peer)
 	}
 
 	verify := func() error {
@@ -353,8 +356,11 @@ func (sg *Getter) GetRangeNamespaceData(
 		"to", to,
 	)
 
+	// The server sends one RowNamespaceData for each row the range spans.
+	odsSize := len(header.DAH.RowRoots) / 2
+	limit := ((to-1)/odsSize - from/odsSize + 1) * shwap.MaxRowNamespaceDataSize(odsSize)
 	req := func(ctx context.Context, peer libpeer.ID) (int64, time.Duration, error) {
-		return sg.client.Get(ctx, &request, &response, peer)
+		return sg.client.Get(ctx, &request, limitResponse(&response, limit), peer)
 	}
 
 	verify := func() error {
