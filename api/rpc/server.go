@@ -192,9 +192,17 @@ func (s *Server) WithMetrics() error {
 	return nil
 }
 
-// authHandler wraps the handler with authentication.
+// authHandler wraps the handler with authentication. No RPC method can be called
+// without a token, so a request without one is rejected before it reaches the RPC
+// handler. Otherwise it could be upgraded to a WebSocket, which holds a connection
+// slot and a request slot until it closes.
 func (s *Server) authHandler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// auth.Handler reads the token from the same two places.
+		if r.Header.Get(perms.AuthKey) == "" && r.FormValue("token") == "" {
+			http.Error(w, "missing auth token", http.StatusUnauthorized)
+			return
+		}
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 		var release func()
